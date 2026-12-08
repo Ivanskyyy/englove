@@ -173,10 +173,10 @@
       animation: pulseGlow 2s infinite;
     }
   </style>
-  <link rel="stylesheet" href="assets/desktop.css">
+  <link rel="stylesheet" href="assets/desktop.css?v=20261208">
   <script src="assets/vocabulary-500.js"></script>
   <script src="assets/study-words.js"></script>
-  <script src="assets/wordbook.js"></script>
+  <script src="assets/wordbook.js?v=20261208"></script>
 </head>
 <body class="min-h-screen px-2.5 sm:px-4 pb-32 overflow-y-auto" style="padding-top: max(3.75rem, calc(env(safe-area-inset-top, 0px) + 1.25rem));">
   
@@ -244,6 +244,7 @@
           <button type="button" class="eng-primary" onclick="document.getElementById('engProgressInput').click()">Загрузить отметки или копию</button>
         </div>
         <input id="engProgressInput" type="file" accept=".json,application/json,text/plain" hidden onchange="importWordProgress(this)">
+        <p class="eng-help">Версия Englove: 2026.12.08</p>
         <p class="eng-help" id="engProgressResult" role="status"></p>
         <div hidden><input id="cloudRoomInput" disabled><span id="cloudStatusMsg"></span></div>
       </div>
@@ -442,9 +443,12 @@
             <option value="unrated">Без уровня</option>
           </select>
         </label>
-        <label for="wordTopicSelect"><span>Тема</span>
-          <select id="wordTopicSelect" aria-label="Тема" onchange="setTopic(this.value)"><option value="all">Все темы</option></select>
-        </label>
+        <div class="eng-topic-field"><span class="eng-topic-label">Тема</span>
+          <details id="wordTopicPicker" class="eng-topic-picker">
+            <summary><span class="eng-topic-current"></span></summary>
+            <div class="eng-topic-grid" role="group" aria-label="Темы словаря"></div>
+          </details>
+        </div>
         <button type="button" id="wordResetFilters" class="eng-secondary" onclick="clearWordFilters()">Сбросить фильтры</button>
       </div>
 
@@ -486,16 +490,6 @@
     <!-- ==================== VIEW 2: FLASHCARDS ==================== -->
     <div id="cardsView" class="hidden flex flex-col gap-3.5 animate-fade-in">
       <h1 class="eng-desktop-title">Карточки</h1>
-      <!-- Mode toggle: Words vs Phrases -->
-      <div class="flex bg-slate-200/80 p-0.5 rounded-xl border border-slate-300 text-[11px] font-extrabold w-full max-w-xs mx-auto">
-        <button id="cardsModeWordsBtn" onclick="setCardsContentMode('words')" class="flex-1 py-1 rounded-lg bg-white text-slate-900 shadow-2xs">
-          🔤 Слова
-        </button>
-        <button id="cardsModePhrasesBtn" onclick="setCardsContentMode('phrases')" class="flex-1 py-1 rounded-lg text-slate-600 hover:text-slate-900">
-          💬 Фразы
-        </button>
-      </div>
-
       <div class="flex items-center justify-between text-xs text-slate-500 px-1 font-semibold">
         <div class="flex items-center gap-2">
           <span>В тренировке: <strong id="cardsStudyPoolCount" class="text-amber-600 font-bold">0</strong> слов</span>
@@ -610,16 +604,6 @@
       <!-- QUIZ LOBBY SCREEN -->
       <div id="quizSetupScreen" class="flex flex-col gap-3">
         
-        <!-- ARENA MASTER SWITCH: WORDS VS PHRASES -->
-        <div class="flex bg-slate-200/90 p-1 rounded-2xl border border-slate-300 text-xs font-black shadow-inner w-full">
-          <button id="arenaModeWordsBtn" onclick="setArenaMode('words')" class="flex-1 py-2.5 rounded-xl bg-white text-indigo-950 shadow-sm flex items-center justify-center gap-1.5 transition-all">
-            <span>🔤</span> <span>Тренировка Слов</span>
-          </button>
-          <button id="arenaModePhrasesBtn" onclick="setArenaMode('phrases')" class="flex-1 py-2.5 rounded-xl text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5 transition-all">
-            <span>💬</span> <span>Фразы и Предложения</span>
-          </button>
-        </div>
-
                 <!-- ARENA TOGETHER MODE BANNER -->
         <div id="arenaTogetherBanner" class="hidden p-3 rounded-2xl bg-gradient-to-r from-indigo-500/15 via-purple-500/20 to-pink-500/15 border-2 border-purple-300 shadow-2xs flex items-center justify-between">
           <div class="flex items-center gap-2.5">
@@ -664,15 +648,12 @@
 
           <button type="button" class="eng-secondary" onclick="startTurbo60()">⚡ Турбо-60</button>
 
-          <!-- Topic Filter Section -->
-          <div class="flex flex-col gap-1.5 pt-0.5 border-t border-slate-200/70">
-            <div class="flex items-center justify-between text-[10px] font-bold text-slate-500 px-0.5">
-              <span>Тема слов:</span>
-              <span id="arenaWordSelectedTopicName" class="text-indigo-600 font-black">✨ Все темы</span>
-            </div>
-            <div id="arenaWordTopicChips" class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs">
-              <!-- Dynamically populated chips -->
-            </div>
+          <div class="eng-topic-field">
+            <span class="eng-topic-label">Тема слов</span>
+            <details id="arenaWordTopicPicker" class="eng-topic-picker">
+              <summary><span class="eng-topic-current"></span></summary>
+              <div class="eng-topic-grid" role="group" aria-label="Темы Арены"></div>
+            </details>
           </div>
         </div>
 
@@ -2095,20 +2076,34 @@ let progressData = {vanya:{},alina:{}};
       });
     }
 
+    function renderWordTopicPicker(id, rows, selected, change) {
+      const picker=document.getElementById(id);
+      const make=(node,t,count)=>{
+        const icon=document.createElement("span");icon.className="eng-topic-icon";icon.setAttribute("aria-hidden","true");icon.textContent=t.icon||"📚";
+        const label=document.createElement("span");label.className="eng-topic-name";
+        label.textContent=t.label??(t.icon&&t.name.startsWith(t.icon+" ")?t.name.slice(t.icon.length+1):t.name);
+        const total=document.createElement("span");total.className="eng-topic-total";total.textContent=count;
+        node.append(icon,label,total);
+      };
+      const target=picker.querySelector(".eng-topic-current");
+      target.replaceChildren();make(target,...(rows.find(([t])=>t.id===selected)??rows[0]));
+      const summary=picker.querySelector("summary");
+      picker.querySelector(".eng-topic-grid").replaceChildren(...rows.map(([t,count])=>{
+        const choice=document.createElement("button");choice.type="button";choice.className="eng-topic-choice";
+        choice.setAttribute("aria-pressed",String(t.id===selected));make(choice,t,count);
+        choice.onclick=()=>{change(t.id);picker.open=false;summary.focus({preventScroll:true});};
+        return choice;
+      }));
+      picker.onkeydown=e=>{if(e.key==="Escape"&&picker.open){e.preventDefault();picker.open=false;summary.focus({preventScroll:true});}};
+    }
+
     function renderTopicChips() {
-      const topics = document.getElementById('wordTopicSelect');
       const levels = document.getElementById('wordLevelSelect');
       const available = WORDS_DATA.filter(w=>window.engWordbook.levelMatches(w,selectedWordLevel));
       const grouped = TOPICS.map(t=>[t,t.id==='all'?available.length:available.filter(w=>window.engWordbook.matches(w,t.id)).length])
         .filter(([t,count])=>t.id==='all'||count>0);
       if(!grouped.some(([t])=>t.id===selectedTopic))selectedTopic='all';
-      topics.replaceChildren(...grouped.map(([t,count])=>{
-        const option=document.createElement('option');
-        option.value=t.id;
-        option.textContent=(t.id==='all'?'Все темы':t.label??t.name)+' ('+count+')';
-        return option;
-      }));
-      topics.value=selectedTopic;
+      renderWordTopicPicker("wordTopicPicker",grouped,selectedTopic,setTopic);
       levels.value=selectedWordLevel;
       document.getElementById('wordResetFilters').hidden=selectedTopic==='all'&&selectedWordLevel==='all'&&activeStatusFilter==='all'&&!document.getElementById('searchInput').value;
       updateStatusFilterCounts();
@@ -2869,41 +2864,10 @@ let progressData = {vanya:{},alina:{}};
     }
 
     function renderArenaWordTopicChips() {
-      const container = document.getElementById('arenaWordTopicChips');
-      if (!container) return;
-      const userObj = getCurrentUserObj();
-
-      container.innerHTML = TOPICS.map(t => {
-        const isSelected = (arenaWordTopic === t.id);
-        const topicWords = (t.id === 'all') ? WORDS_DATA : WORDS_DATA.filter(w => window.engWordbook.matches(w,t.id));
-        let count = topicWords.length;
-        if (selectedQuizScope === 'learning') {
-          count = topicWords.filter(w => userObj[w.word] === 'learning').length;
-        } else if (selectedQuizScope === 'mastered') {
-          count = topicWords.filter(w => userObj[w.word] === 'mastered').length;
-        }
-
-        const cleanName = t.name.replace(/^[^\s]+\s*/, '');
-
-        return `
-          <button 
-            onclick="setArenaWordTopic('${t.id}')"
-            class="whitespace-nowrap px-2.5 py-1 rounded-xl border text-[11px] transition-all flex items-center gap-1 cursor-pointer shrink-0 ${
-              isSelected 
-                ? 'bg-indigo-600 text-white border-indigo-600 font-black shadow-xs' 
-                : 'bg-white text-slate-700 hover:text-slate-900 border-slate-300 font-bold'
-            }">
-            <span>${t.icon}</span> <span>${cleanName}</span>
-            <span class="text-[9px] px-1.5 py-0.2 rounded-full ${isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'} font-mono font-bold">${count}</span>
-          </button>
-        `;
-      }).join('');
-
-      const nameEl = document.getElementById('arenaWordSelectedTopicName');
-      if (nameEl) {
-        const active = TOPICS.find(t => t.id === arenaWordTopic);
-        nameEl.innerText = active ? active.name : "✨ Все темы";
-      }
+      const userObj=getCurrentUserObj();
+      const available=selectedQuizScope==="all"?WORDS_DATA:WORDS_DATA.filter(w=>userObj[w.word]===selectedQuizScope);
+      const grouped=TOPICS.map(t=>[t,t.id==="all"?available.length:available.filter(w=>window.engWordbook.matches(w,t.id)).length]);
+      renderWordTopicPicker("arenaWordTopicPicker",grouped,arenaWordTopic,setArenaWordTopic);
     }
 
     function renderArenaPhraseTopicChips() {
@@ -5049,7 +5013,7 @@ let progressData = {vanya:{},alina:{}};
   <script src="assets/sentence-explain.js"></script>
   <script src="assets/a1-first-block.js"></script>
   <script src="assets/a1-first-block-ui.js"></script>
-  <script src="assets/a1-ui.js"></script>
-  <script src="assets/study-ui.js"></script>
+  <script src="assets/a1-ui.js?v=20261208"></script>
+  <script src="assets/study-ui.js?v=20261208"></script>
 </body>
 </html>

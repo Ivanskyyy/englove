@@ -41,6 +41,7 @@
     by("engLegacyCourse").hidden=false;
     const row=actions(b("← Все темы",showTopics),b("Слова по теме",()=>openLessonWords()),...(window.engA1.completed("articles")?[b("Составить предложения по теме",()=>window.engA1.startPractice("articles"),true)]:[]));
     row.classList.add("eng-course-tools");host.append(row);
+    const nav=window.engA1.lessonNav("articles");if(nav)host.append(nav);
     const imported=window.engLessons.articlePassed?.();
     if(imported&&!courseState(get(),ARTICLE).passed)complete(ARTICLE,imported,A.review.map(q=>forRule(ARTICLE,q)));
     window.engLessons.render();

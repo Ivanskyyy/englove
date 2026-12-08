@@ -5,7 +5,7 @@
   const by=id=>document.getElementById(id);
   const store="englove_a1_course_v1";
   let db={};try{db=JSON.parse(localStorage.getItem(store)||"{}")||{};}catch{}
-  let active=null,phase="learn",finished=false,review=false,session=null;
+  let active=null,phase="learn",finished=false,review=false,session=null,a1Opened=false;
   const first=window.engFirstBlock,firstUi=window.engFirstBlockUi;
   const isExpanded=id=>Object.hasOwn(first.lessons,id);
   const practice=window.engA1Practice;
@@ -59,7 +59,22 @@
     active=null;phase="learn";finished=false;
     host.replaceChildren();by("engLegacyCourse").hidden=true;
     const count=all.filter(isDone).length;
-    const hero=intro(host,"Ваш маршрут A1",`Общий прогресс · ${count} из ${all.length} тем зачтено`);
+    const top=dom("header",undefined,"eng-panel eng-level-intro");
+    top.append(dom("span","ENGLOVE · УРОКИ","eng-kicker"),dom("h1","Уроки английского"),help("Выберите уровень, чтобы раскрыть его маршрут."));
+    host.append(top);
+    const level=(code,title,meta,icon)=>{
+      const row=dom("details",undefined,"eng-level");
+      const summary=dom("summary");
+      const tile=dom("span",icon,"eng-topic-icon");tile.setAttribute("aria-hidden","true");
+      const label=dom("span",undefined,"eng-level-title");label.append(dom("strong",title),dom("small",meta));
+      const arrow=dom("span",undefined,"eng-level-arrow");arrow.setAttribute("aria-hidden","true");
+      summary.append(tile,dom("span",code,"eng-level-code"),label,arrow);
+      const inner=dom("div",undefined,"eng-level-inner");row.append(summary,inner);host.append(row);
+      return [row,inner];
+    };
+    const [a1,body]=level("A1","Базовый английский",count+" из "+all.length+" тем зачтено","🌱");
+    a1.open=a1Opened;a1.ontoggle=()=>{a1Opened=a1.open;};
+    const hero=intro(body,"Ваш маршрут A1",`Общий прогресс · ${count} из ${all.length} тем зачтено`);
     const meter=dom("progress");meter.max=all.length;meter.value=count;meter.className="eng-a1-progress";
     meter.setAttribute("aria-label","Прогресс A1");hero.append(meter);
     const next=all.find(l=>!isDone(l))??all[0];
@@ -85,15 +100,49 @@
       pane.append(wrap);
     }
     pane.append(b("Итог A1: проверка навыков",renderFinal));
-    host.append(pane);
+    body.append(pane);
+    for(const [code,title,icon,items] of [
+      ["A2","Английский в бытовых ситуациях","🧭",["Описываю, что происходит сейчас","Рассказываю о прошлом","Договариваюсь о встречах и планах","Ориентируюсь в поездках и сравниваю варианты"]],
+      ["B1","Английский для общения","💬",["Рассказываю об опыте","Рассказываю истории","Обсуждаю проблемы и решения","Объясняю свою точку зрения"]]
+    ]){
+      const [,preview]=level(code,title,"План · уроки ещё не открыты",icon);
+      const list=dom("ul",undefined,"eng-level-preview");
+      for(const entry of items)list.append(dom("li",entry));
+      preview.append(list);
+    }
   }
   function open(id,where="learn") {
-    active=id;phase=where;finished=false;
+    a1Opened=true;active=id;phase=where;finished=false;
     if(id==="articles"){window.engStudy.openArticles();return;}
     renderLesson();
     window.scrollTo(0,0);
   }
   function rerender(){if(phase==="hub")return showHub();if(phase==="practice"&&session)return drawPractice();if(active==="articles")return; if(active)renderLesson();else showTopics();}
+  const lessonIcons={hello:"👋",questions:"❓",introduce:"🤝",family:"👥",details:"🔢",articles:"✏️"};
+  function lessonNav(id){
+    const l=item(id),block=blocks.find(b=>b.lessons.includes(l));
+    if(!block)return null;
+    const nav=dom("nav",undefined,"eng-panel eng-a1-local-nav");
+    nav.setAttribute("aria-label","Темы текущего блока");nav.append(dom("h3",block.title));
+    const links=dom("div",undefined,"eng-lesson-tabs");
+    for(const entry of block.lessons){
+      const link=b("",()=>open(entry.id));
+      const icon=dom("span",lessonIcons[entry.id]??"📘","eng-topic-icon");icon.setAttribute("aria-hidden","true");
+      link.append(icon,dom("span",entry.title));
+      if(isDone(entry))link.append(dom("small","✓"));
+      if(entry===l)link.setAttribute("aria-current","step");
+      links.append(link);
+    }
+    nav.append(links);
+    requestAnimationFrame(()=>{
+      const current=links.querySelector('[aria-current="step"]');
+      if(!current||!links.isConnected)return;
+      const linkRect=current.getBoundingClientRect(),navRect=links.getBoundingClientRect();
+      if(linkRect.right>navRect.right)links.scrollLeft+=linkRect.right-navRect.right+5;
+      if(linkRect.left<navRect.left)links.scrollLeft-=navRect.left-linkRect.left+5;
+    });
+    return nav;
+  }
   function renderLesson(){
     if(!active)return showTopics();
     const host=by("engStudyCourse");
@@ -113,14 +162,7 @@
     if(active.startsWith("check:"))return renderBlockCheck(host,+active.slice(6));
     const l=item(active);if(!l)return showTopics();
     const layout=dom("div",undefined,"eng-a1-layout");
-    const aside=dom("nav",undefined,"eng-panel eng-a1-local-nav");
-    const block=blocks.find(b=>b.lessons.includes(l));
-    aside.setAttribute("aria-label","Уроки текущего блока");aside.append(dom("h3",block.title));
-    for(const entry of block.lessons){
-      const link=b((isDone(entry)?"✓ ":"")+entry.title,()=>open(entry.id));
-      if(entry===l)link.setAttribute("aria-current","step");
-      aside.append(link);
-    }
+    const aside=lessonNav(l.id);
     const panel=dom("div",undefined,"eng-panel eng-a1-lesson");layout.append(aside,panel);host.append(layout);
     if(isExpanded(l.id))return firstUi.lesson(panel,l.id,state().firstBlock??={},{
       onWrong:()=>queue("core-"+l.id,true),save,today:E.date,speak:speakExample,
@@ -465,5 +507,5 @@
     }));
     panel.append(options,result);
   }
-  window.engA1={showTopics,rerender,open,completed,startPractice,chooseWord,showHub,jumpPractice,spell,articleNotes,recordArticle,reviewPanel,grade};
+  window.engA1={lessonNav,showTopics,rerender,open,completed,startPractice,chooseWord,showHub,jumpPractice,spell,articleNotes,recordArticle,reviewPanel,grade};
 })();
