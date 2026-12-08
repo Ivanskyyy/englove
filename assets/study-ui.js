@@ -82,6 +82,8 @@
       else if(allowSample&&result.verdict==="uncertain"&&q.sample){
         const details=d("details");details.append(d("summary","Показать образец"),d("p",q.sample));note.append(details);
       }
+      const model=q.type==="choice"?null:window.engExplain.panel(result.correction||q.sample||q.example,"articles",q.why);
+      if(model)note.append(model);
       feedback.replaceChildren(note);next.hidden=false;
     };
     if(q.type==="choice") {

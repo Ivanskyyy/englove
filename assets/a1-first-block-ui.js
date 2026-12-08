@@ -1,0 +1,258 @@
+(() => {
+  "use strict";
+  const content=globalThis.engFirstBlock;
+  const labels=["Послушать","Разобрать","Потренироваться","Сказать вдвоём"];
+  const mk=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
+  const b=(t,f,primary=false)=>{const n=mk("button",t,primary?"eng-primary":"eng-secondary");n.type="button";n.onclick=f;return n;};
+  const actions=(...items)=>{const n=mk("div",undefined,"eng-actions");n.append(...items);return n;};
+  const help=s=>mk("p",s,"eng-help");
+  const live=()=>{const n=mk("div");n.setAttribute("role","status");return n;};
+  function h(parent,title,text){parent.append(mk("h3",title),...(text?[help(text)]:[]));}
+  function details(title,...children){const d=mk("details");d.append(mk("summary",title),...children);return d;}
+  function words(s){const n=mk("p",s);n.lang="en";return n;}
+
+  let playing=null;
+  new MutationObserver(()=>{if(playing&&!playing.isConnected){playing.pause();playing=null;}}).observe(document.body,{subtree:true,childList:true});
+  const stamp=t=>Number.isFinite(t)?Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0"):"0:00";
+  function player(id,text,api){
+    const wrapper=mk("div",undefined,"eng-first-player");
+    const audio=mk("audio");
+    audio.preload="metadata";audio.src="assets/a1-audio/"+id+".mp3";
+    audio.hidden=true;audio.setAttribute("aria-label","Диалог");
+    const status=live();
+    const fallback=b("Системная озвучка",()=>api.speak(text));fallback.hidden=true;
+    const playButton=b("",()=>{if(audio.paused)start();else audio.pause();},true);
+    playButton.className="eng-audio-play";playButton.title="Воспроизвести";playButton.setAttribute("aria-label","Воспроизвести");
+    const slider=mk("input");slider.type="range";slider.min="0";slider.max="1";slider.step="0.05";slider.value="0";slider.disabled=true;
+    slider.className="eng-audio-range";slider.setAttribute("aria-label","Позиция в записи");
+    const clock=mk("span","0:00 / 0:00","eng-audio-clock");clock.setAttribute("aria-hidden","true");
+    const track=mk("div",undefined,"eng-audio-track");track.append(slider,clock);
+    const speedBox=mk("div",undefined,"eng-audio-speeds");speedBox.setAttribute("role","group");speedBox.setAttribute("aria-label","Скорость записи");
+    const speed=[];
+    for(const [text,rate,label] of [["1×",1,"Обычная скорость"],["0,8×",.8,"Медленнее"]]){
+      const btn=b(text,()=>{
+        audio.defaultPlaybackRate=rate;audio.playbackRate=rate;
+        for(const row of speed)row.btn.setAttribute("aria-pressed",String(row.rate===rate));
+      });
+      btn.setAttribute("aria-label",label);btn.setAttribute("aria-pressed",String(rate===1));btn.title=label;
+      speed.push({btn,rate});speedBox.append(btn);
+    }
+    const layout=mk("div",undefined,"eng-audio-layout");layout.append(playButton,track,speedBox);
+    function start(){audio.play().catch(fail);}
+    function fail(){
+      playButton.disabled=true;slider.disabled=true;fallback.hidden=false;
+      status.textContent="Не удалось проиграть запись. Можно открыть текст или выбрать системное чтение.";
+    }
+    function sync(){
+      const max=Number.isFinite(audio.duration)?audio.duration:0;
+      const t=audio.currentTime;
+      slider.disabled=!max;slider.max=max||1;slider.value=Math.min(t,max);
+      slider.style.setProperty("--eng-audio-progress",(max?100*t/max:0).toFixed(2)+"%");
+      slider.setAttribute("aria-valuetext",stamp(t)+" из "+stamp(max));
+      clock.textContent=stamp(t)+" / "+stamp(max);
+    }
+    function playState(){
+      const isPaused=audio.paused||audio.ended;
+      playButton.dataset.playing=String(!isPaused);
+      playButton.title=isPaused?"Воспроизвести":"Пауза";playButton.setAttribute("aria-label",playButton.title);
+    }
+    slider.addEventListener("input",()=>{if(Number.isFinite(audio.duration))audio.currentTime=+slider.value;sync();});
+    for(const event of ["loadedmetadata","timeupdate","seeked","durationchange"])audio.addEventListener(event,sync);
+    audio.addEventListener("play",()=>{if(playing&&playing!==audio)playing.pause();playing=audio;playState();});
+    for(const event of ["pause","ended"])audio.addEventListener(event,playState);
+    audio.addEventListener("error",fail);
+    wrapper.append(audio,layout,fallback,status);return wrapper;
+  }
+  function dialogue(parent,id,d,api){
+    h(parent,"Сначала только на слух","Послушайте один раз без текста. Затем ответьте на вопросы. Можно слушать несколько раз.");
+    parent.append(player(id,d.scene.map(l=>l.en).join(" "),api));
+    const transcript=d.scene.map(l=>{
+      const row=mk("li"),label=mk("strong",l.speaker+": "), en=mk("span",l.en);en.lang="en";
+      row.append(label,en);const why=api.explain(l.en);if(why)row.append(why);return row;
+    });
+    const ol=mk("ol",undefined,"eng-first-transcript");ol.append(...transcript);
+    const translations=mk("ul",undefined,"eng-first-transcript");translations.append(...d.scene.map(l=>mk("li",l.speaker+": "+l.ru)));
+    parent.append(details("Текст диалога",ol,details("Показать перевод",translations)));
+  }
+  function choice(parent,q,s,key,safe,api,onProgress){
+    const box=mk("div",undefined,"eng-first-task");
+    box.append(mk("p",q.prompt,"eng-study-prompt"));
+    const msg=live(), seen=new Set(),row=mk("div",undefined,"eng-options");
+    const correctText=q.options[q.right];
+    const hasEnglish=/[a-z]{2}/i.test(correctText)&&!/[а-яё]/i.test(correctText);
+    const refresh=()=>{
+      if(s[key]!==true)return;
+      [...row.children].forEach((btn,i)=>{btn.disabled=true;if(i===q.right)btn.dataset.result="correct";});
+      msg.replaceChildren(mk("strong","Верно. "),document.createTextNode(q.why));
+      const detail=hasEnglish?api.explain(correctText,q.why):null;if(detail)msg.append(detail);
+    };
+    q.options.forEach((value,i)=>{
+      const btn=b(value,()=>{
+        if(i!==q.right){
+          btn.dataset.result="wrong";
+          msg.textContent="Пока нет. "+(safe?"Послушайте ещё раз или откройте текст.":q.why);
+          if(!seen.has(i)){seen.add(i);api.onWrong();}
+          return;
+        }
+        s[key]=true;
+        api.save();refresh();onProgress();
+      });
+      btn.className="eng-option";row.append(btn);
+    });
+    box.append(row,msg);parent.append(box);refresh();
+  }
+  function writing(parent,q,s,key,api,onProgress){
+    const box=mk("div",undefined,"eng-first-task");
+    box.append(mk("p",q.prompt,"eng-study-prompt"));
+    const msg=live(),input=mk("textarea");
+    input.rows=2;input.maxLength=400;input.lang="en";input.setAttribute("aria-label",q.prompt);
+    let noted=false,why=api.explain(q.accept[0],q.why);
+    function exact(value){
+      const same=q.accept.find(t=>globalThis.engA1Practice.normalize(t)===globalThis.engA1Practice.normalize(value))??q.accept[0];
+      const refreshed=api.explain(same,q.why);
+      if(refreshed&&why){refreshed.open=why.open;why.replaceWith(refreshed);why=refreshed;}
+    }
+    const run=b("Проверить предложение",()=>{
+      if(!input.value.trim())return;
+      const verdict=api.grade(q,input.value);
+      msg.replaceChildren();
+      if(verdict==="correct"){
+        s[key]=true;api.save();msg.textContent="Верно. "+q.why;exact(input.value);
+        input.readOnly=true;run.disabled=true;onProgress();return;
+      }
+      if(verdict==="incorrect"||verdict==="english"){
+        msg.textContent=verdict==="english"?"Напишите ответ по-английски.":"Исправьте правило. "+q.why;
+        if(verdict==="incorrect"&&!noted){noted=true;api.onWrong();}
+        return;
+      }
+      const typo=api.spell(q,input.value);
+      if(typo)msg.append(globalThis.engSpelling.feedback(typo));
+      else msg.textContent="Этот вариант не получилось проверить офлайн. Можно свериться с образцом или немного переформулировать.";
+    },true);
+    input.addEventListener("input",()=>msg.replaceChildren());
+    if(s[key]===true){input.value=q.accept[0];input.readOnly=true;run.disabled=true;msg.textContent="Задание зачтено. Здесь показан образец.";}
+    box.append(input,actions(run),msg,...(why?[why]:[]),details("Показать образец",words(q.accept[0])));parent.append(box);
+  }
+  function role(parent,plan,s,api,onProgress){
+    parent.append(details("Роль А",mk("p",plan.roles[0])),details("Роль Б",mk("p",plan.roles[1])));
+    const list=mk("div",undefined,"eng-first-checklist");
+    plan.check.forEach((text,i)=>{
+      const label=mk("label"),input=mk("input");input.type="checkbox";
+      input.checked=s["role"+i]===true;
+      input.onchange=()=>{s["role"+i]=input.checked;api.save();onProgress();};
+      label.append(input,mk("span",text));list.append(label);
+    });
+    parent.append(list,help("Это самопроверка пары: приложение не записывает и не оценивает ваш голос."));
+  }
+  const done=(s,prefix,n)=>Array.from({length:n},(_,i)=>s[prefix+i]===true).every(Boolean);
+  function stage(d,s){
+    if(!done(s,"l",d.listening.length))return 0;
+    if(s.rule!==true)return 1;
+    if(!done(s,"g",d.guided.length))return 2;
+    return 3;
+  }
+  function lesson(parent,id,progress,api,requested){
+    const d=content.lessons[id];if(!d)return;
+    const s=(progress[id]??={answers:{},step:0}), answers=s.answers??={};
+    function draw(which){
+      const available=stage(d,answers);
+      const n=Math.max(0,Math.min(which??s.step??0,available));
+      s.step=n;api.save();
+      parent.replaceChildren();
+      parent.append(mk("h2",d.title),help(d.goal));
+      if(s.finished)parent.append(help("✓ Расширенная практика темы зачтена. Сюда можно возвращаться."));
+      const bar=mk("div",undefined,"eng-first-stages");
+      for(const [i,t] of labels.entries()){
+        const btn=b((i+1)+". "+t,()=>draw(i),i===n);
+        if(i===n)btn.setAttribute("aria-current","step");
+        btn.disabled=i>available;bar.append(btn);
+      }
+      parent.append(bar);
+      const body=mk("div",undefined,"eng-first-step");parent.append(body);
+      function jump(i){draw(i);body.parentNode?.scrollIntoView?.({block:"start"});parent.scrollIntoView({block:"start"});}
+      if(n===0){
+        dialogue(body,id,d,api);
+        let next;
+        d.listening.forEach((q,i)=>choice(body,q,answers,"l"+i,true,api,()=>{next.disabled=!done(answers,"l",d.listening.length);bar.children[1].disabled=next.disabled;}));
+        next=b("К разбору",()=>jump(1),true);next.disabled=!done(answers,"l",d.listening.length);body.append(actions(next));
+      }else if(n===1){
+        h(body,"Разбираем по шагам","Сначала прочитайте примеры целиком. Затем проверьте, как меняется смысл или порядок слов.");
+        d.rules.forEach(r=>{
+          const g=mk("section",undefined,"eng-first-rule");
+          g.append(mk("h4",r.title),mk("p",r.text));
+          for(const ex of r.examples){
+            g.append(mk("p",ex,"eng-first-example"));
+            const en=ex.split(" → ")[0];
+            const detail=/[.!?]$/.test(en)?api.explain(en):null;
+            if(detail)g.append(detail);
+          }
+          body.append(g);
+        });
+        body.append(details("Нюанс и частая ошибка",mk("p",d.note),api.queueButton()));
+        if(d.extra)body.append(details(d.extra.title,words(d.extra.text),player(d.extra.file,d.extra.text,api)));
+        let next;
+        choice(body,d.safe,answers,"rule",false,api,()=>{next.disabled=!answers.rule;bar.children[2].disabled=next.disabled;});
+        next=b("К заданиям",()=>jump(2),true);next.disabled=!answers.rule;body.append(actions(next));
+      }else if(n===2){
+        h(body,"От выбора к своему ответу","Три коротких задания на различия и два полных письменных ответа. С подсказкой можно разобраться и попробовать снова.");
+        let next;
+        d.guided.forEach((q,i)=>{
+          const on=()=>{next.disabled=!done(answers,"g",d.guided.length);bar.children[3].disabled=next.disabled;};
+          if(q.options)choice(body,q,answers,"g"+i,false,api,on);
+          else writing(body,q,answers,"g"+i,api,on);
+        });
+        next=b("К разговору",()=>jump(3),true);next.disabled=!done(answers,"g",d.guided.length);body.append(actions(next));
+      }else{
+        h(body,"Сначала свои фразы",d.own);
+        const area=mk("textarea");area.maxLength=700;area.rows=3;area.lang="en";
+        area.setAttribute("aria-label","Черновик своих фраз");
+        const model=api.explain(d.sample);
+        body.append(area,details("Посмотреть пример",words(d.sample)),...(model?[model]:[]),help("Черновик не сохраняется и не проверяется автоматически."));
+        h(body,"Теперь вдвоём","Откройте свои роли по очереди. После диалога отметьте, что получилось без образца.");
+        let finish;
+        role(body,d,answers,api,()=>{finish.disabled=!done(answers,"role",d.check.length);});
+        finish=b(s.finished?"Подтвердить повторение":"Завершить тему",()=>{
+          if(!done(answers,"role",d.check.length))return;
+          s.finished=api.today();api.complete();api.save();
+          draw(3);
+        },true);
+        finish.disabled=!done(answers,"role",d.check.length);
+        body.append(actions(finish));
+      }
+      body.append(actions(api.wordsButton(),...(api.completed()?[api.practiceButton()]:[]),
+        ...(s.finished?[api.nextButton(),api.mapButton()].filter(Boolean):[])));
+    }
+    draw(requested);
+  }
+  function checkpoint(parent,progress,api){
+    const d=content.final;
+    const s=progress["first-final"]??={answers:{},step:0},answers=s.answers??={};
+    parent.replaceChildren();parent.append(mk("h2",d.title),help(d.goal));
+    if(api.remaining){
+      parent.append(help("До проверки пройдите все пять тем блока. Осталось: "+api.remaining+"."),api.mapButton());
+      return;
+    }
+    function draw(which){
+      parent.replaceChildren();parent.append(mk("h2",d.title),help(d.goal));
+      if(which===0){
+        dialogue(parent,"first-final",d,api);let next;
+        d.listening.forEach((q,i)=>choice(parent,q,answers,"l"+i,true,api,()=>{next.disabled=!done(answers,"l",d.listening.length);}));
+        next=b("К сценке вдвоём",()=>{s.step=1;api.save();draw(1);parent.scrollIntoView({block:"start"});},true);
+        next.disabled=!done(answers,"l",d.listening.length);parent.append(actions(next));
+      }else{
+        h(parent,"Сценка без текста","Возьмите новые имена и города. Не подглядывайте в предыдущий диалог.");
+        let finish;
+        role(parent,d,answers,api,()=>{finish.disabled=!done(answers,"role",d.check.length);});
+        finish=b(s.finished?"Итог зачтён":"Отметить итог пройденным",()=>{
+          if(!done(answers,"role",d.check.length))return;
+          s.finished=api.today();api.complete();api.save();draw(1);
+        },true);
+        finish.disabled=!!s.finished||!done(answers,"role",d.check.length);
+        if(s.finished)parent.append(help("Итог блока сохранён. Теперь можно идти к темам о доме и вещах."));
+        parent.append(actions(finish,b("Снова к диалогу",()=>{s.step=0;api.save();draw(0);}),...(s.finished?[api.nextButton()]:[])));
+      }
+    }
+    draw(s.step===1&&done(answers,"l",d.listening.length)?1:0);
+  }
+  globalThis.engFirstBlockUi={lesson,checkpoint};
+})();

@@ -6,7 +6,10 @@
   const store="englove_a1_course_v1";
   let db={};try{db=JSON.parse(localStorage.getItem(store)||"{}")||{};}catch{}
   let active=null,phase="learn",finished=false,review=false,session=null;
+  const first=window.engFirstBlock,firstUi=window.engFirstBlockUi;
+  const isExpanded=id=>Object.hasOwn(first.lessons,id);
   const practice=window.engA1Practice;
+  const explain=(value,id,why)=>window.engExplain.panel(value,id,why);
   const state=()=>db.together??={done:{},queue:{},checks:{}};
   // Keep old personal records; carry over completed work only when both had finished it.
   if(!db.sharedMigrated){
@@ -62,7 +65,7 @@
     const next=all.find(l=>!isDone(l))??all[0];
     const current=dom("div",undefined,"eng-a1-next");
     current.append(dom("strong",next.title),dom("span","Один небольшой шаг за занятие."));
-    hero.append(current,act(b("Продолжить",()=>open(next.id),true),b("Практика предложений",showHub),...(next.id==="articles"?[]:[b("Сразу к проверке",()=>open(next.id,"write"))]),b("5 минут: повторить",()=>{review=true;switchTab("studyReview");})));
+    hero.append(current,act(b("Продолжить",()=>open(next.id),true),b("Практика предложений",()=>showHub()),...(next.id==="articles"||isExpanded(next.id)?[]:[b("Сразу к проверке",()=>open(next.id,"write"))]),b("5 минут: повторить",()=>{review=true;switchTab("studyReview");})));
     const pane=dom("div",undefined,"eng-panel eng-a1-map");
     heading(pane,"Карта курса","Можно открыть любую тему. Рекомендуемый следующий шаг уже раскрыт.");
     for(const [i,block] of blocks.entries()){
@@ -71,6 +74,7 @@
       const title=dom("summary");
       title.append(dom("span",String(i+1).padStart(2,"0"),"eng-a1-number"),dom("strong",block.title),dom("span",`${n}/${block.lessons.length}`,"eng-a1-count"));
       wrap.append(title,help(block.goal));
+      if(i===0)wrap.append(help("Расширенная версия: пять диалогов, задания и сценки вдвоём."));
       for(const l of block.lessons){
         const done=isDone(l);
         const row=b(l.title,()=>open(l.id),l===next);
@@ -96,6 +100,16 @@
     host.replaceChildren();by("engLegacyCourse").hidden=true;
     const back=b("← Карта A1",showTopics);
     host.append(act(back));
+    if(active==="check:0"){
+      const panel=dom("div",undefined,"eng-panel eng-a1-lesson");host.append(panel);
+      return firstUi.checkpoint(panel,state().firstBlock??={},{
+        remaining:blocks[0].lessons.filter(l=>!isDone(l)).length,
+        onWrong:()=>{},save,today:E.date,speak:speakExample,explain:(text,why)=>explain(text,null,why),
+        complete:()=>{state().checks[0]??=E.date();},
+        mapButton:()=>b("К темам первого блока",()=>{showTopics();by("engStudyCourse").querySelector("details.eng-a1-block").open=true;}),
+        nextButton:()=>b("Следующий блок: дом и вещи",()=>open(blocks[1].lessons[0].id),true)
+      });
+    }
     if(active.startsWith("check:"))return renderBlockCheck(host,+active.slice(6));
     const l=item(active);if(!l)return showTopics();
     const layout=dom("div",undefined,"eng-a1-layout");
@@ -108,11 +122,28 @@
       aside.append(link);
     }
     const panel=dom("div",undefined,"eng-panel eng-a1-lesson");layout.append(aside,panel);host.append(layout);
+    if(isExpanded(l.id))return firstUi.lesson(panel,l.id,state().firstBlock??={},{
+      onWrong:()=>queue("core-"+l.id,true),save,today:E.date,speak:speakExample,
+      grade:practice.verdict,spell,explain:(text,why)=>explain(text,l.id,why),
+      queueButton:()=>queueButtons("core-"+l.id),
+      wordsButton:()=>wordsButton(l),practiceButton:()=>practiceButton(l),completed:()=>isDone(l),
+      mapButton:()=>b("К карте A1",showTopics),
+      nextButton:()=>{
+        const lessons=blocks[0].lessons,next=lessons[lessons.indexOf(l)+1];
+        return next?b("Следующая тема",()=>open(next.id),true):b("Проверка блока",()=>open("check:0"),true);
+      },
+      complete:()=>{
+        const s=state(),today=E.date(),key="core-"+l.id;
+        s.done[l.id]??=today;
+        if(note(key)&&!s.queue[key])s.queue[key]={due:E.after(today,1),level:0,errors:0,attempt:0};
+      }
+    });
     heading(panel,l.title,l.duo);
     if(phase==="learn"){
       const example=dom("div",undefined,"eng-example");
       const sentence=dom("strong",l.en);sentence.lang="en";
       example.append(sentence,dom("span",l.ru),b("Послушать",()=>speakExample(l.en)));
+      const model=explain(l.en,l.id,l.rule);if(model)example.append(model);
       panel.append(example,dom("h3","Одно правило"),dom("p",l.rule));
       const extra=dom("details");extra.append(dom("summary","Нюанс и частая ошибка"),dom("p",l.note),queueButtons("core-"+l.id));panel.append(extra);
       if(l.id==="questions"||l.id==="details"){
@@ -144,7 +175,9 @@
       feedback.replaceChildren();
       if(accepted){
         const card=dom("div",undefined,"eng-feedback");card.dataset.verdict="correct";
-        card.append(dom("strong","Верно"),dom("p",l.rule));feedback.append(card);
+        card.append(dom("strong","Верно"),dom("p",l.rule));
+        const detail=explain(l.accept.find(t=>practice.normalize(t)===practice.normalize(textarea.value))??l.accept[0],l.id,l.rule);
+        if(detail)card.append(detail);feedback.append(card);
         textarea.readOnly=true;next.hidden=false;
       }else if(verdict==="incorrect"){
         const card=dom("div",undefined,"eng-feedback");card.dataset.verdict="incorrect";
@@ -167,6 +200,7 @@
     },true);next.hidden=true;
     textarea.oninput=reset;
     panel.append(textarea,act(check,next,b("Назад к примеру",()=>{phase="learn";renderLesson();})),feedback);
+    const model=explain(task.accept[0],l.id,l.rule);if(model)panel.append(model);
   }
   function showHub(mode="mixed",picked=[]){
     active=null;phase="hub";
@@ -288,6 +322,12 @@
     }
     const input=dom("textarea");input.rows=2;input.lang="en";input.maxLength=500;input.setAttribute("aria-label","Ответ для практики");
     const fb=dom("div");fb.setAttribute("aria-live","polite");let resolved=false,wasWrong=false;
+    let detail=explain(q.accept[0],l.id,q.why??l.rule);
+    function replaceDetail(answer){
+      const chosen=q.accept.find(t=>practice.normalize(t)===practice.normalize(answer))??q.accept[0];
+      const replacement=explain(chosen,l.id,q.why??l.rule);
+      if(detail&&replacement){replacement.open=detail.open;detail.replaceWith(replacement);detail=replacement;}
+    }
     const next=b("Дальше",()=>advance(false),true);next.hidden=true;
     const skip=b("Пропустить",()=>advance(true));
     const check=b("Проверить предложение",()=>{
@@ -299,7 +339,7 @@
       }
       const note=dom("div",undefined,"eng-feedback");note.dataset.verdict=result==="english"?"incorrect":result;
       if(result==="correct"){
-        resolved=true;input.readOnly=true;check.hidden=true;skip.hidden=true;next.hidden=false;
+        resolved=true;replaceDetail(input.value);input.readOnly=true;check.hidden=true;skip.hidden=true;next.hidden=false;
         note.append(dom("strong","Верно"),dom("p",q.why??l.rule??"Предложение соответствует заданию."));
       }else if(result==="incorrect"||result==="english"){
         note.append(dom("strong",result==="english"?"Напишите ответ по-английски":"Проверьте правило"),
@@ -327,7 +367,7 @@
     }
     input.oninput=()=>fb.replaceChildren();
     const sample=dom("details");sample.append(dom("summary","Свериться с примером"),dom("p",q.accept[0]));
-    panel.append(input,act(check,next,skip),fb,sample);
+    panel.append(input,act(check,next,skip),fb,...(detail?[detail]:[]),sample);
   }
   function grade(l,input){
     const norm=s=>E.normalize(s).normalize("NFD").replace(/\p{Diacritic}/gu,"").replace(/[.!?;,]+\s*/g," ").replace(/\s+/g," ").trim();

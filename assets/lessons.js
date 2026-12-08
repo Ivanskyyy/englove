@@ -273,6 +273,8 @@
       comment.dataset.verdict = verdict;
       comment.append(el("strong","",title),el("p","",result.explanation));
       if (result.correction) comment.append(el("p","","Вариант: " + result.correction));
+      const why=window.engExplain.panel(result.correction||q.example,"articles",result.explanation);
+      if(why)comment.append(why);
       feedbackArea.replaceChildren(comment);
       if (verdict === "uncertain") {
         next.hidden = true;

@@ -39,6 +39,8 @@
     {verdict:r.verdict,explanation:text(r.explanation,550),correction:text(r.correction,350)}:undefined;
   const shape={
     course:v=>({done:rowOf(v.done,date),checks:rowOf(v.checks,date),queue:rowOf(v.queue,due),
+      firstBlock:rowOf(v.firstBlock,x=>record(x)?{finished:date(x.finished),step:int(x.step,3)??0,
+        answers:rowOf(x.answers,(answer,k)=>/^(?:rule|[lg]\d+|role\d+)$/.test(k)?bool(answer):undefined)}:undefined),
       practiceSeen:picks(v.practiceSeen,300),practiceMisses:rowOf(v.practiceMisses,row=>rowOf(row,x=>
         record(x)&&date(x.due)&&text(x.word,160)?{due:x.due,word:text(x.word,160),count:int(x.count,12)??0}:undefined))}),
     articles:v=>({read:rowOf(v.read,bool),test:rowOf(v.test,x=>text(x)),drafts:rowOf(v.drafts,x=>text(x)),

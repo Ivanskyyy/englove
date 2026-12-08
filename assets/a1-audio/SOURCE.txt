@@ -1,0 +1,7 @@
+Englove A1, Block 1 — generated audio
+Dialogue and exercise text: original Englove lesson content.
+Audio generated with Kokoro-82M v1.0, using af_heart and am_michael voices.
+Model: https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX
+Upstream: https://huggingface.co/hexgrad/Kokoro-82M
+The Englove website includes the resulting MP3 files; no model, voice service,
+network request to a voice provider, or automatic microphone recording is needed.

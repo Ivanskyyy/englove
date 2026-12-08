@@ -208,7 +208,7 @@
         </button>
       </div>
 
-      <button onclick="toggleSyncModal()" title="Синхронизация и аватарки" class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200/80 text-xs text-slate-600 active:scale-95 transition-all cursor-pointer">
+      <button onclick="toggleSyncModal()" title="Настройки и фотографии" class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200/80 text-xs text-slate-600 active:scale-95 transition-all cursor-pointer">
         ⚙️
       </button>
     </div>
@@ -264,32 +264,37 @@
         </button>
       </div>
 
-      <!-- Profile photos picker -->
-      <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200 flex flex-col gap-2">
-        <div class="flex items-center justify-between">
-          <span class="font-bold text-xs text-slate-700">📸 Аватарки профилей:</span>
-          <span class="text-[10px] text-slate-400">Сохраняются на телефоне</span>
-        </div>
-        <div class="grid grid-cols-2 gap-2 text-xs">
-          <div>
-            <input type="file" id="vanyaAvatarInput" accept="image/*" class="hidden" onchange="uploadAvatar('vanya', event)" />
-            <button onclick="document.getElementById('vanyaAvatarInput').click()" class="w-full py-1.5 px-2 rounded-xl bg-white border border-slate-300 hover:border-indigo-400 font-bold text-slate-700 flex items-center justify-center gap-1.5 shadow-2xs">
-              <img id="vanyaModalThumb" class="w-4 h-4 rounded-full object-cover border border-indigo-400" alt="" />
-              <span>Фото Вани</span>
-            </button>
+      <section class="eng-panel" aria-label="Фотографии">
+        <h4>Фотографии</h4>
+        <p class="eng-help">Новые фото сохраняются только в этом браузере.</p>
+        <div class="eng-photo-grid">
+          <div class="eng-photo-choice">
+            <img id="coupleModalThumb" alt="" class="eng-photo-thumb eng-photo-cover">
+            <div>
+              <input type="file" id="coupleAvatarInput" accept="image/*" hidden onchange="uploadAvatar('couple',event)">
+              <button type="button" class="eng-secondary" onclick="document.getElementById('coupleAvatarInput').click()">Заменить общее фото</button>
+              <button type="button" class="eng-photo-reset" onclick="resetPhoto('couple')">Вернуть исходное</button>
+            </div>
           </div>
-          <div>
-            <input type="file" id="alinaAvatarInput" accept="image/*" class="hidden" onchange="uploadAvatar('alina', event)" />
-            <button onclick="document.getElementById('alinaAvatarInput').click()" class="w-full py-1.5 px-2 rounded-xl bg-white border border-slate-300 hover:border-pink-400 font-bold text-slate-700 flex items-center justify-center gap-1.5 shadow-2xs">
-              <img id="alinaModalThumb" class="w-4 h-4 rounded-full object-cover border border-pink-400" alt="" />
-              <span>Фото Алины</span>
-            </button>
+          <div class="eng-photo-choice">
+            <img id="vanyaModalThumb" alt="" class="eng-photo-thumb">
+            <div>
+              <input type="file" id="vanyaAvatarInput" accept="image/*" hidden onchange="uploadAvatar('vanya',event)">
+              <button type="button" class="eng-secondary" onclick="document.getElementById('vanyaAvatarInput').click()">Заменить фото Вани</button>
+              <button type="button" class="eng-photo-reset" onclick="resetPhoto('vanya')">Вернуть исходное</button>
+            </div>
+          </div>
+          <div class="eng-photo-choice">
+            <img id="alinaModalThumb" alt="" class="eng-photo-thumb">
+            <div>
+              <input type="file" id="alinaAvatarInput" accept="image/*" hidden onchange="uploadAvatar('alina',event)">
+              <button type="button" class="eng-secondary" onclick="document.getElementById('alinaAvatarInput').click()">Заменить фото Алины</button>
+              <button type="button" class="eng-photo-reset" onclick="resetPhoto('alina')">Вернуть исходное</button>
+            </div>
           </div>
         </div>
-        <button onclick="resetDefaultAvatars()" class="text-[10px] text-slate-400 hover:text-slate-600 underline text-center w-full">
-          Вернуть исходные фото Вани и Алины
-        </button>
-      </div>
+        <p id="engPhotoStatus" class="eng-help" role="status"></p>
+      </section>
     </div>
 
     <!-- ==================== VIEW 0: HOME HUB (ГЛАВНАЯ) ==================== -->
@@ -305,9 +310,10 @@
         </div>
       </section>
       
-      <section class="eng-public-hero" aria-label="Учимся вместе">
-        <p>ENGLOVE · A1</p>
-        <h2>Английский вместе</h2>
+      <section class="eng-couple-photo" aria-label="Английский вместе">
+        <img id="welcomeCoupleImg" alt="Ваня и Алина" fetchpriority="high">
+        <div class="eng-couple-caption"><p>ENGLOVE · A1</p><h2>Английский вместе</h2></div>
+        <button type="button" class="eng-couple-settings" onclick="openPhotoSettings()" aria-label="Изменить фотографии" title="Изменить фотографии">📷</button>
       </section>
 
       <!-- 2. PLAYER BATTLE CARDS (VANYA & ALINA PROGRESS) -->
@@ -2503,40 +2509,61 @@ let progressData = {vanya:{},alina:{}};
       }
     }
 
-    // PROFILE AVATARS
-    function uploadAvatar(user, event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function(e) {
-        const img = new Image();
-        img.onload = function() {
-          const canvas = document.createElement('canvas');
-          const size = 120;
-          canvas.width = size;
-          canvas.height = size;
-          const ctx = canvas.getContext('2d');
-          const minSide = Math.min(img.width, img.height);
-          const sx = (img.width - minSide) / 2;
-          const sy = (img.height - minSide) / 2;
-          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-          const thumb = canvas.toDataURL('image/jpeg', 0.85);
-          localStorage.setItem('avatar_' + user, thumb);
-          applyAvatars();
-        };
-        img.src = e.target.result;
-      };
-      reader.readAsDataURL(file);
+    // Built-in photos and optional local substitutions.
+    const DEFAULT_AVATARS = {vanya:"assets/photo-vanya.jpg",alina:"assets/photo-alina.jpg",couple:"assets/photo-couple.jpg"};
+    const photoKey=which=>which==="couple"?"englove_couple_photo_v1":"avatar_"+which;
+    const photoRequests={couple:0,vanya:0,alina:0};
+    function openPhotoSettings(){
+      document.getElementById("syncModal").classList.remove("hidden");
+      document.getElementById("coupleAvatarInput").closest(".eng-panel").scrollIntoView({block:"start"});
     }
-
-    // Couple photo for Welcome Screen
-    const COUPLE_PHOTO = 'assets/englove-pair.svg';
-
-    // Built-in High-res Avatars
-    const DEFAULT_AVATARS = {
-      vanya: '',
-      alina: ''
-    };
+    function photoSrc(which){
+      try{return localStorage.getItem(photoKey(which))||DEFAULT_AVATARS[which];}
+      catch{return DEFAULT_AVATARS[which];}
+    }
+    function photoMessage(message){document.getElementById("engPhotoStatus").textContent=message;}
+    async function uploadAvatar(which,event) {
+      if(!Object.hasOwn(DEFAULT_AVATARS,which))return;
+      const input=event.target,file=input.files?.[0];input.value="";
+      if(!file)return;
+      const job=++photoRequests[which];
+      if(file.size>25000000){photoMessage("Выберите изображение до 25 МБ.");return;}
+      if(file.type&&!["image/jpeg","image/png","image/webp","image/heic","image/heif","image/avif","image/gif","image/bmp","image/tiff"].includes(file.type)){
+        photoMessage("Выберите обычное фото, например JPG, PNG или WebP.");return;
+      }
+      const url=URL.createObjectURL(file);
+      photoMessage("Открываю фото…");
+      try{
+        const img=new Image();
+        await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=url;});
+        if(job!==photoRequests[which])return;
+        if(!img.naturalWidth||!img.naturalHeight)throw Error();
+        const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+        if(which==="couple"){
+          const scale=Math.min(1,1080/Math.max(img.naturalWidth,img.naturalHeight));
+          canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+          canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+          ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);
+          ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        }else{
+          canvas.width=canvas.height=240;
+          const side=Math.min(img.naturalWidth,img.naturalHeight);
+          ctx.fillStyle="#ffffff";ctx.fillRect(0,0,240,240);
+          ctx.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,240,240);
+        }
+        let blob;
+        try{blob=canvas.toDataURL("image/jpeg",.85);localStorage.setItem(photoKey(which),blob);}
+        catch{photoMessage("Браузер не смог сохранить фото. Старое осталось на месте.");return;}
+        applyAvatars();photoMessage("Фото обновлено в этом браузере.");
+      }catch{if(job===photoRequests[which])photoMessage("Не удалось открыть фото. Попробуйте сохранить его как JPG или PNG.");}
+      finally{URL.revokeObjectURL(url);}
+    }
+    function resetPhoto(which){
+      if(!Object.hasOwn(DEFAULT_AVATARS,which))return;
+      photoRequests[which]++;
+      try{localStorage.removeItem(photoKey(which));applyAvatars();photoMessage("Исходное фото восстановлено.");}
+      catch{photoMessage("Браузер не разрешил изменить фото.");}
+    }
 
     // Organic Failure Memes for Quiz Mistakes
     const FAIL_MEMES = [
@@ -2560,32 +2587,18 @@ let progressData = {vanya:{},alina:{}};
       }
     ];
 
-    function resetDefaultAvatars() {
-      localStorage.removeItem('avatar_vanya');
-      localStorage.removeItem('avatar_alina');
-      applyAvatars();
-    }
-
     function applyAvatars() {
-      ['vanya', 'alina'].forEach(u => {
-        const saved = localStorage.getItem('avatar_' + u) || DEFAULT_AVATARS[u];
-        const img = document.getElementById(u + 'AvatarImg');
-        const emo = document.getElementById(u + 'AvatarEmoji');
-        const switcherImg = document.getElementById('userSwitcher' + (u === 'vanya' ? 'Vanya' : 'Alina') + 'Img');
-        const modalThumb = document.getElementById(u + 'ModalThumb');
-
-        if (saved && img) {
-          img.src = saved;
-          img.classList.remove('hidden');
-          if (emo) emo.classList.add('hidden');
-        }
-        if (saved && switcherImg) {
-          switcherImg.src = saved;
-        }
-        if (saved && modalThumb) {
-          modalThumb.src = saved;
-        }
-      });
+      const assign=(id,src)=>{const image=document.getElementById(id);if(image)image.src=src;};
+      for(const u of ["vanya","alina"]){
+        const src=photoSrc(u),label=u==="vanya"?"Vanya":"Alina";
+        assign(u+"AvatarImg",src);document.getElementById(u+"AvatarImg")?.classList.remove("hidden");
+        document.getElementById(u+"AvatarEmoji")?.classList.add("hidden");
+        assign("userSwitcher"+label+"Img",src);
+        assign(u+"ModalThumb",src);
+        assign("welcome"+label+"Thumb",src);
+      }
+      const couple=photoSrc("couple");
+      assign("welcomeCoupleImg",couple);assign("coupleModalThumb",couple);
     }
 
     function addTopWordsToLearning(n) {
@@ -4320,16 +4333,6 @@ let progressData = {vanya:{},alina:{}};
     }
 
     function updateWelcomePlayerStats() {
-      const cImg = document.getElementById('welcomeCoupleImg');
-      if (cImg && typeof COUPLE_PHOTO !== 'undefined') cImg.src = COUPLE_PHOTO;
-
-      const wVanyaImg = document.getElementById('welcomeVanyaThumb');
-      const wAlinaImg = document.getElementById('welcomeAlinaThumb');
-      const vanyaSaved = localStorage.getItem('avatar_vanya') || (typeof DEFAULT_AVATARS !== 'undefined' ? DEFAULT_AVATARS.vanya : '');
-      const alinaSaved = localStorage.getItem('avatar_alina') || (typeof DEFAULT_AVATARS !== 'undefined' ? DEFAULT_AVATARS.alina : '');
-      if (wVanyaImg && vanyaSaved) wVanyaImg.src = vanyaSaved;
-      if (wAlinaImg && alinaSaved) wAlinaImg.src = alinaSaved;
-
       const vCount = Object.values(progressData.vanya || {}).filter(s => s === 'mastered').length;
       const aCount = Object.values(progressData.alina || {}).filter(s => s === 'mastered').length;
       const vEl = document.getElementById('welcomeVanyaCount');
@@ -5043,6 +5046,9 @@ let progressData = {vanya:{},alina:{}};
   <script src="assets/a1-practice-extra.js"></script>
   <script src="assets/a1-practice.js"></script>
   <script src="assets/spelling.js"></script>
+  <script src="assets/sentence-explain.js"></script>
+  <script src="assets/a1-first-block.js"></script>
+  <script src="assets/a1-first-block-ui.js"></script>
   <script src="assets/a1-ui.js"></script>
   <script src="assets/study-ui.js"></script>
 </body>
