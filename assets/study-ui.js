@@ -12,15 +12,15 @@
     p01:"indefinite",p02:"definite",p03:"zero",p04:"fixed",r01:"indefinite",r02:"indefinite",r03:"definite",r04:"zero",r05:"fixed",r06:"fixed",r07:"definite",r08:"zero"};
   let db={};
   let storageProblem=false;
-  try {const raw=JSON.parse(localStorage.getItem(storage)||"{}");if(raw&&typeof raw==="object"&&!Array.isArray(raw))db=raw;} catch{storageProblem=true;}
+  try {const raw=JSON.parse(engStore.getItem(storage)||"{}");if(raw&&typeof raw==="object"&&!Array.isArray(raw))db=raw;} catch{storageProblem=true;}
   const person=()=>"together";
   const get=()=>db.together??=E.newState();
   const moduleList=()=>[{id:ARTICLE,title:"Артикли",level:"A1–A2"}];
   const title=id=>moduleList().find(m=>m.id===id)?.title??id;
   const save=()=>{
-    try {localStorage.setItem(storage,JSON.stringify(db));storageProblem=false;}
+    try {engStore.setItem(storage,JSON.stringify(db));storageProblem=false;}
     catch{storageProblem=true;}
-    for(const n of document.querySelectorAll(".eng-study-storage"))n.textContent=storageProblem?"Браузер не смог сохранить изменения. Не закрывай эту страницу до восстановления доступа к хранилищу.":"Общий прогресс сохраняется в этом браузере.";
+    for(const n of document.querySelectorAll(".eng-study-storage"))n.textContent=storageProblem?"Браузер не смог сохранить изменения. Не закрывай эту страницу до восстановления доступа к хранилищу.":"Прогресс сохраняется в этом браузере.";
   };
   const courseState=(s,id)=>s.topics[id]??=E.newTopic();
   const forRule=(id,q)=>id===ARTICLE?originalRules[q.id]:q.rule;
@@ -227,12 +227,29 @@
     }
     return out;
   }
-  function showReview(){
+  let reviewPane="daily";
+  function reviewShell(pane=reviewPane){
+    reviewPane=pane;
     const host=by("engStudyReview");host.replaceChildren();
-    head(host,"Повторение","Новые задания по пройденным темам, с приоритетом слабых мест.");
+    const header=d("header",undefined,"nb-page-intro");header.append(d("p","ЗАКРЕПЛЕНИЕ","nb-kicker"),d("h1","Повторение"),help("Вернитесь к пройденному или попробуйте новое предложение."));
+    host.append(header);
+    const menu=actions(...[["daily","Задания","По пройденному"],["practice","Практика предложений","Написать самому"],["errors","Частые ошибки","Исправить своё"],["nuances","Нюансы","Правила и исключения"]].map(([id,label,subtitle])=>{
+      const control=b(label,()=>showReview(id),id===pane);
+      control.setAttribute("aria-label",label);control.append(d("small",subtitle));
+      control.setAttribute("aria-pressed",String(id===pane));return control;
+    }));
+    menu.classList.add("eng-review-nav");menu.setAttribute("role","group");menu.setAttribute("aria-label","Разделы повторения");host.append(menu);
+    const body=d("div",undefined,"eng-review-body");host.append(body);
+    const extras=d("div",undefined,"nb-review-extras");
+    extras.append(b("Квизы по словам →",()=>switchTab("quiz")));
+    host.append(extras);return body;
+  }
+  function showReview(pane=reviewPane){
+    if(pane==="practice")return window.engA1.showHub();
+    const host=reviewShell(pane);
+    if(pane==="nuances"||pane==="errors")return window.engA1.reviewPanel(host,pane);
     const s=get(),passed=moduleList().filter(m=>s.topics[m.id]?.passed);
-    window.engA1.reviewPanel(host);
-    if(!passed.length){host.append(help("Общее повторение артиклей откроется после итогового теста. Нюансы доступны уже сейчас."),b("К урокам",()=>switchTab("lessons"),true));return;}
+    if(!passed.length){host.append(d("h2","Пока нет заданий на сегодня"),help("Здесь появятся задания после проверки по артиклям. Другие пройденные темы можно повторить в практике предложений."),actions(b("Открыть практику",()=>showReview("practice"),true),b("К урокам",()=>switchTab("lessons"))));return;}
     const today=E.date();
     if(repeat?.mode==="daily"&&repeat.day!==today)repeat=null;
     if(s.daily?.day===today&&s.daily.items.every(x=>x.topic===ARTICLE)&&(!repeat||repeat.mode==="daily"))repeat=s.daily;
@@ -256,7 +273,7 @@
     if(repeat.mode==="daily")host.append(help("На сегодня · "+(repeat.finished?"уже пройдено":repeat.items.length+" заданий")));
     showSession(host,repeat,showReview);
   }
-  window.engStudy={showTopics,showLessons,openArticles,showReview,openPractice,drawPractice,
+  window.engStudy={reviewShell,showTopics,showLessons,openArticles,showReview,openPractice,drawPractice,
     articlePass:day=>complete(ARTICLE,day,Object.keys(E.articleRules)),
     articleAnswer:(id,verdict)=>{if(originalRules[id])track(ARTICLE,originalRules[id],{},verdict,"test");window.engA1.recordArticle(id,verdict);}};
 })();

@@ -328,3 +328,20 @@
 .eng-level-arrow{width:9px;height:9px;border:solid #6345a3;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 4px 4px auto;flex:none}
 .eng-level[open] .eng-level-arrow{transform:rotate(225deg);margin-bottom:0}
 .eng-topic-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+
+.eng-review-nav{border-bottom:1px solid #e8e1f4;padding:0 0 12px;margin:12px 0}
+.eng-review-nav button{min-height:40px}
+.eng-review-body{min-width:0}
+.eng-review-body>.eng-a1-nuances{margin-top:0}
+.eng-review-body>.eng-a1-lesson{margin-top:8px}
+
+.eng-speaking{padding:14px;background:#faf8ff;border:1px solid #e6ddfa;border-radius:14px;margin:12px 0}
+.eng-speaking h3{margin:0 0 6px}
+.eng-speaking-turn{background:white;border:1px solid #e7e1f3;border-radius:11px;padding:12px;margin:9px 0 0}
+.eng-speaking-turn details{margin:.5rem 0}
+.eng-speaking-turn [role=status]{font-size:.84rem;color:#573dab;min-height:1em}
+.eng-speaking-cue{padding:12px;background:#f3eefc;border-radius:10px;margin-top:8px}
+.eng-speaking-cue[hidden]{display:none}
+.eng-speaking-role-choices>button{flex:1 1 11rem;min-height:44px;text-align:left}
+.eng-speaking-turn>h3:focus{outline:none}
+.eng-speaking-cue>p{margin:0}

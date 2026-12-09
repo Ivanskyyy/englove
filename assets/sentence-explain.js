@@ -268,13 +268,21 @@ those|Те|Those указывает на несколько более отда�
     const exact=String(text).split(/[.!?;]+/).filter(Boolean).length;
     return {text:String(text),headline:heads[topic]??"Проверьте порядок слов и роль каждого кусочка.",rows:output,sentences:exact};
   }
-  function panel(example,topic,why){
-    if(!example||typeof example!=="string"||!/[A-Za-z]/.test(example))return null;
-    const analysis=analyse(example,topic);
-    if(!analysis.rows.length)return null;
+  let overlay=null;
+  function showExplanation(analysis,why,trigger){
     const n=(tag,text,cls)=>{const a=document.createElement(tag);if(text)a.textContent=text;if(cls)a.className=cls;return a;};
-    const outer=n("details",null,"eng-why");
-    outer.append(n("summary","Почему так?"),n("p",why??analysis.headline,"eng-why-takeaway"));
+    if(!overlay){
+      overlay=n("dialog",null,"eng-why-dialog");
+      overlay.setAttribute("aria-labelledby","engWhyTitle");
+      overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.close();});
+      document.body.append(overlay);
+    }
+    const outer=n("div",null,"eng-why");
+    const header=n("header",null,"eng-why-header"), title=n("h2","Почему так?");
+    title.id="engWhyTitle";
+    const close=n("button","×","nb-close");close.type="button";close.setAttribute("aria-label","Закрыть пояснение");
+    close.onclick=()=>overlay.close();
+    header.append(title,close);outer.append(header,n("p",why??analysis.headline,"eng-why-takeaway"));
     const quote=n("p",analysis.text,"eng-why-sample");quote.lang="en";outer.append(quote);
     const inner=n("ol",null,"eng-why-rows");
     for(const entry of analysis.rows){
@@ -283,8 +291,24 @@ those|Те|Those указывает на несколько более отда�
       if(entry.contrast)li.append(n("p",entry.contrast,"eng-why-contrast"));
       inner.append(li);
     }
-    outer.append(inner);
-    return outer;
+    outer.append(inner);overlay.replaceChildren(outer);
+    overlay.onclose=()=>{if(trigger.isConnected)trigger.focus({preventScroll:true});};
+    overlay.showModal();overlay.scrollTop=0;close.focus({preventScroll:true});
   }
-  globalThis.engExplain={analyse,panel};
+  function panel(example,topic,why){
+    if(!example||typeof example!=="string"||!/[A-Za-z]/.test(example))return null;
+    const analysis=analyse(example,topic);
+    if(!analysis.rows.length)return null;
+    const button=document.createElement("button");
+    button.type="button";button.className="eng-why-trigger";button.textContent="?";
+    button.title="Почему так?";button.setAttribute("aria-label","Почему так?");
+    button.setAttribute("aria-haspopup","dialog");
+    button.onclick=()=>showExplanation(analysis,why,button);
+    return button;
+  }
+  function beside(field,trigger){
+    if(!trigger)return field;
+    const wrapper=document.createElement("div");wrapper.className="eng-why-field";wrapper.append(field,trigger);return wrapper;
+  }
+  globalThis.engExplain={analyse,panel,beside};
 })();

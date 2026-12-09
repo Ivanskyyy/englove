@@ -4,10 +4,21 @@
   const E=window.engStudyEngine, all=blocks.flatMap(b=>b.lessons);
   const by=id=>document.getElementById(id);
   const store="englove_a1_course_v1";
-  let db={};try{db=JSON.parse(localStorage.getItem(store)||"{}")||{};}catch{}
-  let active=null,phase="learn",finished=false,review=false,session=null,a1Opened=false;
+  let db={};try{db=JSON.parse(engStore.getItem(store)||"{}")||{};}catch{}
+  let active=null,phase="learn",finished=false,session=null,a1Opened=false;
   const first=window.engFirstBlock,firstUi=window.engFirstBlockUi;
   const isExpanded=id=>Object.hasOwn(first.lessons,id);
+  const extraNuances={
+    hello:["Как обычно пишут «Я живу в Йорке»?","I live in York.","i live in york.","I live in york."],
+    questions:["На Are you from here? какой короткий утвердительный ответ подходит?","Yes, I am.","Yes, I’m.","Yes, you are."],
+    introduce:["Вы говорите об Анне. Что означает «Она живёт в Йорке»?","She lives in York.","She’s from York.","I live in York."],
+    family:["На вопрос Whose bag is this? ответьте «Это его», не повторяя bag.","It’s his.","It’s he.","It’s him bag."],
+    details:["Номер произнесли слишком быстро. Как попросить говорить медленнее?","Could you say that more slowly?","How old are you?","What’s your name?"]
+  };
+  for(const [id,[prompt,answer,...wrong]] of Object.entries(extraNuances)){
+    const lesson=first.lessons[id];
+    nuances.push({id:"detail-"+id,rule:null,title:"Нюанс: "+lesson.title,note:lesson.note,links:[],variants:[{prompt,answer,options:[answer,...wrong]}]});
+  }
   const practice=window.engA1Practice;
   const explain=(value,id,why)=>window.engExplain.panel(value,id,why);
   const state=()=>db.together??={done:{},queue:{},checks:{}};
@@ -26,7 +37,7 @@
       }
     }
     db.sharedMigrated=true;
-    try{localStorage.setItem(store,JSON.stringify(db));}catch{}
+    try{engStore.setItem(store,JSON.stringify(db));}catch{}
   }
   const item=id=>all.find(l=>l.id===id);
   let spellIndex;
@@ -35,11 +46,14 @@
     spellIndex??=helper.index(typeof WORDS_DATA==="undefined"?[]:WORDS_DATA.map(x=>x.word),practice.catalog().map(x=>x.word));
     return helper.detect(task,input,practice.normalize,spellIndex);
   }
-  const jumpPractice=()=>{switchTab("lessons");showHub();};
+  const inReview=()=>document.body.dataset.activeTab==="studyReview";
+  const jumpPractice=()=>{if(!inReview())switchTab("studyReview");showHub();};
+  const goLesson=(id)=>{switchTab("lessons");if(id)open(id);};
+  const practiceHost=()=>{if(!inReview())switchTab("studyReview");return window.engStudy.reviewShell("practice");};
   const passedIds=()=>all.filter(isDone).map(l=>l.id);
   const recentRandom=()=>(Math.random()*2**32)>>>0;
   const note=id=>nuances.find(x=>x.id===id);
-  const save=()=>{try{localStorage.setItem(store,JSON.stringify(db));return true;}catch{return false;}};
+  const save=()=>{try{engStore.setItem(store,JSON.stringify(db));return true;}catch{return false;}};
   const dom=(tag,t,cl)=>{const a=document.createElement(tag);if(t!==undefined)a.textContent=t;if(cl)a.className=cl;return a;};
   const b=(label,fn,primary=false)=>{const a=dom("button",label,primary?"eng-primary":"eng-secondary");a.type="button";a.onclick=fn;return a;};
   const help=t=>dom("p",t,"eng-help");
@@ -49,10 +63,24 @@
   const completed=id=>item(id)?isDone(item(id)):false;
   const wordsButton=l=>b("Слова по теме",()=>openCourseWordList(l.id,l.title));
   const practiceButton=l=>b("Составить предложения",()=>startPractice(l.id),true);
-  const intro=(node,title,text)=>{
-    const hero=dom("div",undefined,"eng-lesson-intro eng-a1-hero");
-    hero.append(dom("span","ENGLOVE · A1","eng-kicker"),dom("h1",title),dom("p",text));node.append(hero);return hero;
-  };
+  const stages=["Послушать","Разобрать","Написать","Разговор"];
+  const nextLesson=()=>all.find(l=>!isDone(l));
+  function homeSummary(){
+    const next=nextLesson(), count=all.filter(isDone).length;
+    by("nbNextLabel").textContent=next?"A1 · СЛЕДУЮЩАЯ ТЕМА":"A1 · МАРШРУТ ЗАВЕРШЁН";
+    by("nbNextTitle").textContent=next?.title??"Все темы пройдены";
+    const step=Number(state().firstBlock?.[next?.id]?.step);
+    const n=Number.isInteger(step)&&step>=0&&step<4?step:0;
+    by("nbNextStep").textContent=!next?"Можно вернуться к темам и закрепить пройденное.":isExpanded(next.id)?`Шаг ${n+1} из 4 · ${stages[n]}`:next.id==="articles"?"Правила и практика":"Правило, своё предложение и разговор";
+    by("nbContinue").firstChild.nodeValue=next?"Продолжить ":"Открыть уроки ";
+    by("nbProgress").max=all.length;by("nbProgress").value=count;
+    by("nbProgressCopy").textContent=`${count} / ${all.length} тем`;
+  }
+  function continueCourse(){
+    const next=nextLesson();
+    switchTab("lessons");
+    if(next)open(next.id);
+  }
   const speakExample=text=>{if(typeof speak==="function")speak(text);};
   function showTopics(){
     const host=by("engStudyCourse");
@@ -60,40 +88,40 @@
     host.replaceChildren();by("engLegacyCourse").hidden=true;
     const count=all.filter(isDone).length;
     const top=dom("header",undefined,"eng-panel eng-level-intro");
-    top.append(dom("span","ENGLOVE · УРОКИ","eng-kicker"),dom("h1","Уроки английского"),help("Выберите уровень, чтобы раскрыть его маршрут."));
+    top.append(dom("span","МАРШРУТ","nb-kicker"),dom("h1","Уроки"),help("От первых фраз к самостоятельному разговору."));
     host.append(top);
-    const level=(code,title,meta,icon)=>{
+    const level=(code,title,meta)=>{
       const row=dom("details",undefined,"eng-level");
       const summary=dom("summary");
-      const tile=dom("span",icon,"eng-topic-icon");tile.setAttribute("aria-hidden","true");
       const label=dom("span",undefined,"eng-level-title");label.append(dom("strong",title),dom("small",meta));
       const arrow=dom("span",undefined,"eng-level-arrow");arrow.setAttribute("aria-hidden","true");
-      summary.append(tile,dom("span",code,"eng-level-code"),label,arrow);
+      summary.append(dom("span",code,"eng-level-code"),label,arrow);
       const inner=dom("div",undefined,"eng-level-inner");row.append(summary,inner);host.append(row);
       return [row,inner];
     };
-    const [a1,body]=level("A1","Базовый английский",count+" из "+all.length+" тем зачтено","🌱");
+    const [a1,body]=level("A1","Базовый английский",count+" из "+all.length+" тем пройдено");
     a1.open=a1Opened;a1.ontoggle=()=>{a1Opened=a1.open;};
-    const hero=intro(body,"Ваш маршрут A1",`Общий прогресс · ${count} из ${all.length} тем зачтено`);
+    const next=nextLesson();
+    const hero=dom("div",undefined,"nb-map-overview");
     const meter=dom("progress");meter.max=all.length;meter.value=count;meter.className="eng-a1-progress";
-    meter.setAttribute("aria-label","Прогресс A1");hero.append(meter);
-    const next=all.find(l=>!isDone(l))??all[0];
+    meter.setAttribute("aria-label","Общий прогресс A1");
     const current=dom("div",undefined,"eng-a1-next");
-    current.append(dom("strong",next.title),dom("span","Один небольшой шаг за занятие."));
-    hero.append(current,act(b("Продолжить",()=>open(next.id),true),b("Практика предложений",()=>showHub()),...(next.id==="articles"||isExpanded(next.id)?[]:[b("Сразу к проверке",()=>open(next.id,"write"))]),b("5 минут: повторить",()=>{review=true;switchTab("studyReview");})));
+    current.append(dom("span",`${engMode.mode==="solo"?"Мой прогресс":"Общий прогресс"} · ${count} / ${all.length}`),dom("strong",next?.title??"Все темы пройдены"),meter);
+    hero.append(current,...(next?[b("Продолжить",()=>open(next.id),true)]:[]));body.append(hero);
     const pane=dom("div",undefined,"eng-panel eng-a1-map");
-    heading(pane,"Карта курса","Можно открыть любую тему. Рекомендуемый следующий шаг уже раскрыт.");
     for(const [i,block] of blocks.entries()){
       const wrap=dom("details",undefined,"eng-a1-block");wrap.open=block.lessons.includes(next);
       const n=block.lessons.filter(isDone).length;
       const title=dom("summary");
-      title.append(dom("span",String(i+1).padStart(2,"0"),"eng-a1-number"),dom("strong",block.title),dom("span",`${n}/${block.lessons.length}`,"eng-a1-count"));
+      title.append(dom("span",String(i+1).padStart(2,"0"),"eng-a1-number"),dom("strong",block.title),dom("span",`${n} из ${block.lessons.length} пройдено`,"eng-a1-count"));
       wrap.append(title,help(block.goal));
-      if(i===0)wrap.append(help("Расширенная версия: пять диалогов, задания и сценки вдвоём."));
+
       for(const l of block.lessons){
         const done=isDone(l);
-        const row=b(l.title,()=>open(l.id),l===next);
-        row.classList.add("eng-a1-topic");if(done)row.append(dom("span","✓ Пройдено","eng-a1-mark"));
+        const row=b(l.title,()=>open(l.id));
+        row.classList.add("eng-a1-topic");
+        if(done)row.append(dom("span","✓ Пройдено","eng-a1-mark"));
+        if(l===next) {row.dataset.next="true";const marker=dom("span","→","nb-topic-next");marker.setAttribute("aria-hidden","true");row.append(marker);}
         wrap.append(row);
       }
       wrap.append(b("Проверка блока",()=>open("check:"+i)));
@@ -101,11 +129,11 @@
     }
     pane.append(b("Итог A1: проверка навыков",renderFinal));
     body.append(pane);
-    for(const [code,title,icon,items] of [
-      ["A2","Английский в бытовых ситуациях","🧭",["Описываю, что происходит сейчас","Рассказываю о прошлом","Договариваюсь о встречах и планах","Ориентируюсь в поездках и сравниваю варианты"]],
-      ["B1","Английский для общения","💬",["Рассказываю об опыте","Рассказываю истории","Обсуждаю проблемы и решения","Объясняю свою точку зрения"]]
+    for(const [code,title,items] of [
+      ["A2","Английский в бытовых ситуациях",["Описываю, что происходит сейчас","Рассказываю о прошлом","Договариваюсь о встречах и планах","Ориентируюсь в поездках и сравниваю варианты"]],
+      ["B1","Английский для общения",["Рассказываю об опыте","Рассказываю истории","Обсуждаю проблемы и решения","Объясняю свою точку зрения"]]
     ]){
-      const [,preview]=level(code,title,"План · уроки ещё не открыты",icon);
+      const [,preview]=level(code,title,"План · уроки ещё не открыты");
       const list=dom("ul",undefined,"eng-level-preview");
       for(const entry of items)list.append(dom("li",entry));
       preview.append(list);
@@ -118,16 +146,16 @@
     window.scrollTo(0,0);
   }
   function rerender(){if(phase==="hub")return showHub();if(phase==="practice"&&session)return drawPractice();if(active==="articles")return; if(active)renderLesson();else showTopics();}
-  const lessonIcons={hello:"👋",questions:"❓",introduce:"🤝",family:"👥",details:"🔢",articles:"✏️"};
+  
   function lessonNav(id){
     const l=item(id),block=blocks.find(b=>b.lessons.includes(l));
     if(!block)return null;
     const nav=dom("nav",undefined,"eng-panel eng-a1-local-nav");
     nav.setAttribute("aria-label","Темы текущего блока");nav.append(dom("h3",block.title));
     const links=dom("div",undefined,"eng-lesson-tabs");
-    for(const entry of block.lessons){
+    for(const [i,entry] of block.lessons.entries()){
       const link=b("",()=>open(entry.id));
-      const icon=dom("span",lessonIcons[entry.id]??"📘","eng-topic-icon");icon.setAttribute("aria-hidden","true");
+      const icon=dom("span",String(i+1).padStart(2,"0"),"nb-topic-number");icon.setAttribute("aria-hidden","true");
       link.append(icon,dom("span",entry.title));
       if(isDone(entry))link.append(dom("small","✓"));
       if(entry===l)link.setAttribute("aria-current","step");
@@ -148,7 +176,7 @@
     const host=by("engStudyCourse");
     host.replaceChildren();by("engLegacyCourse").hidden=true;
     const back=b("← Карта A1",showTopics);
-    host.append(act(back));
+    const tools=act(back);tools.classList.add("eng-course-tools");host.append(tools);
     if(active==="check:0"){
       const panel=dom("div",undefined,"eng-panel eng-a1-lesson");host.append(panel);
       return firstUi.checkpoint(panel,state().firstBlock??={},{
@@ -167,7 +195,7 @@
     if(isExpanded(l.id))return firstUi.lesson(panel,l.id,state().firstBlock??={},{
       onWrong:()=>queue("core-"+l.id,true),save,today:E.date,speak:speakExample,
       grade:practice.verdict,spell,explain:(text,why)=>explain(text,l.id,why),
-      queueButton:()=>queueButtons("core-"+l.id),
+      queueButton:()=>queueButtons("detail-"+l.id),
       wordsButton:()=>wordsButton(l),practiceButton:()=>practiceButton(l),completed:()=>isDone(l),
       mapButton:()=>b("К карте A1",showTopics),
       nextButton:()=>{
@@ -180,14 +208,14 @@
         if(note(key)&&!s.queue[key])s.queue[key]={due:E.after(today,1),level:0,errors:0,attempt:0};
       }
     });
-    heading(panel,l.title,l.duo);
+    heading(panel,l.title);
     if(phase==="learn"){
       const example=dom("div",undefined,"eng-example");
       const sentence=dom("strong",l.en);sentence.lang="en";
       example.append(sentence,dom("span",l.ru),b("Послушать",()=>speakExample(l.en)));
       const model=explain(l.en,l.id,l.rule);if(model)example.append(model);
       panel.append(example,dom("h3","Одно правило"),dom("p",l.rule));
-      const extra=dom("details");extra.append(dom("summary","Нюанс и частая ошибка"),dom("p",l.note),queueButtons("core-"+l.id));panel.append(extra);
+      const extra=dom("details");extra.append(dom("summary","На что обратить внимание"),dom("p",l.note),queueButtons("core-"+l.id));panel.append(extra);
       if(l.id==="questions"||l.id==="details"){
         const extra=dom("details");extra.append(dom("summary",l.id==="questions"?"Алфавит для имени по буквам":"Цифры для телефона"));
         if(l.id==="questions"){
@@ -196,13 +224,14 @@
         }else extra.append(dom("p","0 zero · 1 one · 2 two · 3 three · 4 four · 5 five · 6 six · 7 seven · 8 eight · 9 nine"),b("Послушать цифры",()=>speakExample("Zero, one, two, three, four, five, six, seven, eight, nine.")));
         panel.append(extra);
       }
-      panel.append(act(b("Попробовать без подсказки",()=>open(l.id,"write"),true),wordsButton(l),...(isDone(l)?[practiceButton(l)]:[])));
+      panel.append(act(b("Попробовать без подсказки",()=>open(l.id,"write"),true),wordsButton(l),...(isDone(l)?[practiceButton(l),b("К разговору",()=>{phase="write";finished=true;renderLesson();})]:[])));
       return;
     }
     if(finished) {
       heading(panel,"Письменный шаг пройден","Теперь скажите похожее про себя или разыграйте ситуацию. Разговор приложение не оценивает.");
       const next=all[all.indexOf(l)+1];
-      panel.append(dom("p",l.duo),act(wordsButton(l),practiceButton(l),...(next?[b("Следующая тема",()=>open(next.id))]:[]),b("К карте A1",showTopics)));return;
+      firstUi.conversation(panel,l.id);
+      panel.append(act(wordsButton(l),practiceButton(l),...(next?[b("Следующая тема",()=>goLesson(next.id))]:[]),b("К карте A1",showTopics)));return;
     }
     const task=l;
     panel.append(dom("p",task.prompt,"eng-study-prompt"));
@@ -241,21 +270,19 @@
       save();finished=true;renderLesson();
     },true);next.hidden=true;
     textarea.oninput=reset;
-    panel.append(textarea,act(check,next,b("Назад к примеру",()=>{phase="learn";renderLesson();})),feedback);
-    const model=explain(task.accept[0],l.id,l.rule);if(model)panel.append(model);
+    const model=explain(task.accept[0],l.id,l.rule);
+    panel.append(window.engExplain.beside(textarea,model),act(check,next,b("Назад к примеру",()=>{phase="learn";renderLesson();})),feedback);
   }
   function showHub(mode="mixed",picked=[]){
     active=null;phase="hub";
-    const host=by("engStudyCourse");
-    host.replaceChildren();by("engLegacyCourse").hidden=true;
-    intro(host,"Практика предложений","Составляйте целые предложения из ваших слов и пройденных правил.");
+    const host=practiceHost();
+    heading(host,"Практика предложений","Составляйте целые предложения из ваших слов и пройденных правил.");
     const passed=passedIds();
     const box=dom("div",undefined,"eng-panel eng-a1-lesson eng-practice-hub");
     host.append(box);
-    box.append(act(b("← Карта A1",()=>window.engStudy.showTopics())));
     if(!passed.length){
       heading(box,"Сначала пройдите одну тему","После короткой проверки сможете тренироваться здесь, не открывая урок заново.");
-      box.append(b("Открыть первый урок",()=>open(all[0].id),true));
+      box.append(b("Открыть первый урок",()=>goLesson(all[0].id),true));
       return;
     }
     const tabs=act(...[["mixed","Смешать пройденное"],["topic","По теме"],["words","По своим словам"]].map(([id,label])=>{
@@ -325,34 +352,32 @@
     const ids=practice.wordTopics(word).filter(completed);
     if(from&&ids.includes(from))return startPractice(from,word);
     if(ids.length===1)return startPractice(ids[0],word);
-    if(!ids.length)return showTopics();
-    const host=by("engStudyCourse");
-    host.replaceChildren();by("engLegacyCourse").hidden=true;
+    if(!ids.length)return jumpPractice();
+    const host=practiceHost();
     const panel=dom("section",undefined,"eng-panel eng-a1-lesson");host.append(panel);
     heading(panel,"Потренировать слово: "+word,"Выберите одну из уже пройденных тем.");
     panel.append(act(...ids.map(id=>b(item(id).title,()=>startPractice(id,word),true)),b("← К словарю",()=>switchTab("list"))));
   }
   function startPractice(id,focus=null){
-    const l=item(id);if(!l)return showTopics();
-    if(!isDone(l))return open(id);
+    const l=item(id);if(!l)return jumpPractice();
+    if(!isDone(l))return goLesson(id);
     const shared=state(), seed=recentRandom();
     session={l,focus,items:practice.batch(id,getTogetherWordMarks(),shared.practiceSeen??[],seed,focus?10:8,{focus,misses:shared.practiceMisses}),i:0,right:0,skipped:0};
     active=id;phase="practice";
     drawPractice();window.scrollTo(0,0);
   }
   function drawPractice(){
-    const host=by("engStudyCourse"),s=session,q=s.items[s.i],l=s.l??(q?item(q.topic):null);
-    host.replaceChildren();by("engLegacyCourse").hidden=true;
+    const host=practiceHost(),s=session,q=s.items[s.i],l=s.l??(q?item(q.topic):null);
     const panel=dom("section",undefined,"eng-panel eng-a1-lesson");host.append(panel);
-    if(s.config)panel.append(act(b("← К практике",()=>showHub(s.config.mode,s.config.words)),b("К карте A1",()=>window.engStudy.showTopics())));
-    else panel.append(act(b("← К уроку",()=>open(l.id)),wordsButton(l)));
+    if(s.config)panel.append(act(b("← К практике",()=>showHub(s.config.mode,s.config.words)),b("К карте A1",()=>goLesson())));
+    else panel.append(act(b("← К уроку",()=>goLesson(l.id)),wordsButton(l)));
     const subtitle=s.config?.mode==="mixed"?"Смешанная серия":s.config?.mode==="words"?s.config.words.join(" · "):l.title+(s.focus?" · "+s.focus:"");
     heading(panel,"Составить предложения",subtitle);
     if(!q){
       const again=b("Новая серия",()=>s.config?startSeries(s.config):startPractice(l.id,s.focus),true);
       const next=!s.config?all[all.indexOf(l)+1]:null;
       panel.append(help(`Готово: ${s.right} из ${s.items.length} решено · пропущено: ${s.skipped}.`),
-        act(again,...(next?[b("Следующая тема",()=>open(next.id))]:[]),b("К карте A1",()=>window.engStudy.showTopics())));
+        act(again,...(next?[b("Следующая тема",()=>goLesson(next.id))]:[]),b("К карте A1",()=>goLesson())));
       return;
     }
     const rows=practice.words(l.id);
@@ -368,7 +393,7 @@
     function replaceDetail(answer){
       const chosen=q.accept.find(t=>practice.normalize(t)===practice.normalize(answer))??q.accept[0];
       const replacement=explain(chosen,l.id,q.why??l.rule);
-      if(detail&&replacement){replacement.open=detail.open;detail.replaceWith(replacement);detail=replacement;}
+      if(detail&&replacement){detail.replaceWith(replacement);detail=replacement;}
     }
     const next=b("Дальше",()=>advance(false),true);next.hidden=true;
     const skip=b("Пропустить",()=>advance(true));
@@ -409,7 +434,7 @@
     }
     input.oninput=()=>fb.replaceChildren();
     const sample=dom("details");sample.append(dom("summary","Свериться с примером"),dom("p",q.accept[0]));
-    panel.append(input,act(check,next,skip),fb,...(detail?[detail]:[]),sample);
+    panel.append(window.engExplain.beside(input,detail),act(check,next,skip),fb,sample);
   }
   function grade(l,input){
     const norm=s=>E.normalize(s).normalize("NFD").replace(/\p{Diacritic}/gu,"").replace(/[.!?;,]+\s*/g," ").replace(/\s+/g," ").trim();
@@ -422,7 +447,8 @@
     const panel=dom("div",undefined,"eng-panel eng-a1-lesson");host.append(panel);
     heading(panel,"Проверка блока",block.title);
     if(finished){
-      panel.append(dom("p",c.goal),help("Аудиозадание зачтено. Ролевую часть выполните вслух или письменно; это не автоматическая оценка разговора."));
+      panel.append(help("Аудиозадание зачтено. Теперь примените тему вслух."));
+      firstUi.conversation(panel,"block-"+i);
       return;
     }
     panel.append(b("Послушать диалог",()=>speakExample(c.en),true));
@@ -445,12 +471,13 @@
     const host=by("engStudyCourse");host.replaceChildren();
     const panel=dom("div",undefined,"eng-panel eng-a1-lesson");
     panel.append(act(b("← Карта A1",showTopics)));
-    heading(panel,"Итог A1: встреча в кафе","Пройдите четыре части вместе и поменяйтесь ролями в разговоре. Это самопроверка навыков, не экзамен или сертификат.");
+    heading(panel,"Итог A1: встреча в кафе","Пройдите четыре части самостоятельно или вдвоём. Это самопроверка навыков, не экзамен или сертификат.");
     const n="Зачтено аудиопроверок: "+Object.keys(state().checks).length+"/5.";
     panel.append(help(n),dom("p","1. Прочитай: Café open 10:00–18:00. Last orders 17:30. Что означает второе время?"),
       b("2. Послушать сообщение",()=>speakExample("Hi! Let’s meet at five outside the café. I’m coming by bus.")),
-      dom("p","3. Устно уточни место встречи и закажи напиток. Партнёр отвечает без сценария."),
+      dom("p","3. Подтверди место встречи и закажи напиток в разговоре ниже."),
       dom("p","4. Напиши короткое подтверждение: во сколько встретитесь, где и что ты хочешь заказать."));
+    firstUi.conversation(panel,"final-a1");
     const key=dom("details");key.append(dom("summary","Сверить себя"),dom("p","Последний заказ принимают в 17:30. В аудио встреча в пять снаружи кафе, человек едет на автобусе. В письме проверь, что время и место совпали."));panel.append(key);
     host.append(panel);
   }
@@ -477,35 +504,42 @@
     const n=nuances.find(n=>n.links.includes(id));if(!n)return;
     queue(n.id,true);
   }
-  function ready(){return Object.entries(state().queue).filter(([id,v])=>note(id)&&v.due<=E.date()).sort((a,b)=>(b[1].errors??0)-(a[1].errors??0));}
-  function reviewPanel(host){
+  function ready(errors){
+    return Object.entries(state().queue).filter(([id,v])=>note(id)&&v.due<=E.date()&&((v.errors??0)>0)===errors)
+      .sort((a,b)=>(b[1].errors??0)-(a[1].errors??0));
+  }
+  function reviewPanel(host,pane){
+    const errors=pane==="errors";
     const panel=dom("section",undefined,"eng-a1-nuances");host.append(panel);
-    const now=E.date();
-    const words=Object.entries(state().practiceMisses??{}).flatMap(([topic,rows])=>completed(topic)?Object.values(rows).filter(x=>x.due<=now).map(x=>({topic,word:x.word})):[]);
-    if(words.length){
-      heading(panel,"Слова для перепроверки","Подставим слово в другую фразу по тому же правилу.");
-      panel.append(act(...words.slice(0,6).map(x=>b(x.word+" · "+item(x.topic).title,()=>{
-        switchTab("lessons");startPractice(x.topic,x.word);
-      }))));
+    heading(panel,errors?"Частые ошибки":"Нюансы и исключения",errors?
+      "Здесь только то, в чём вы ошибались: правила и слова, которые пора перепроверить.":
+      "Тонкие случаи из уроков и сохранённые исключения. Ваши ошибки вынесены отдельно.");
+    if(errors){
+      const now=E.date();
+      const words=Object.entries(state().practiceMisses??{}).flatMap(([topic,rows])=>completed(topic)?Object.values(rows).filter(x=>x.due<=now).map(x=>({topic,word:x.word})):[]);
+      if(words.length){
+        panel.append(dom("h3","Слова для перепроверки"),help("То же слово в другом предложении."),act(...words.slice(0,6).map(x=>
+          b(x.word+" · "+item(x.topic).title,()=>startPractice(x.topic,x.word)))));
+      }
     }
-    heading(panel,"Нюансы и исключения","Новые вопросы на те случаи, которые вы сохранили или перепутали.");
-    if(!review){
-      panel.append(b("Начать повторение нюансов · "+ready().length,()=>{review=true;window.engStudy.showReview();},true));
-      return;
+    const selected=ready(errors)[0];
+    if(!selected){
+      panel.append(help(errors?"На сегодня нет правил с ошибками для перепроверки.":"На сегодня нет нюансов для повторения. В уроках их можно сохранить кнопкой «В повторение»."));return;
     }
-    const selected=ready()[0];
-    if(!selected){panel.append(help("На сегодня здесь нет заданий."));return;}
     const [id,s]=selected,n=note(id),q=n.variants[(s.attempt??0)%n.variants.length];
-    panel.append(dom("p",q.prompt,"eng-study-prompt"));
+    panel.append(dom("h3",errors?(n.title.replace(/^Нюанс: /,"")):n.title),dom("p",q.prompt,"eng-study-prompt"));
     const options=act(),result=dom("div");result.setAttribute("aria-live","polite");
-    for(const pick of q.options)options.append(b(pick,()=>{
+    const choices=q.options.slice();
+    const rotate=choices.length?((s.attempt??0)+1)%choices.length:0;
+    for(const pick of [...choices.slice(rotate),...choices.slice(0,rotate)])options.append(b(pick,()=>{
       const correct=pick===q.answer;
       const row=E.schedule(s,!correct);
       state().queue[id]={...row,attempt:(s.attempt??0)+1};save();
       for(const node of options.children)node.disabled=true;
-      result.append(dom("strong",correct?"Верно.":"Ответ: "+q.answer),dom("p",n.note),b("Следующий нюанс",()=>window.engStudy.showReview(),true));
+      result.append(dom("strong",correct?"Верно.":"Ответ: "+q.answer),dom("p",errors&&id.startsWith("core-")?(first.lessons[id.slice(5)]?.mistake??n.note):n.note),
+        b(errors?"Следующая ошибка":"Следующий нюанс",()=>window.engStudy.showReview(pane),true));
     }));
     panel.append(options,result);
   }
-  window.engA1={lessonNav,showTopics,rerender,open,completed,startPractice,chooseWord,showHub,jumpPractice,spell,articleNotes,recordArticle,reviewPanel,grade};
+  window.engA1={homeSummary,continueCourse,lessonNav,showTopics,rerender,open,completed,startPractice,chooseWord,showHub,jumpPractice,spell,articleNotes,recordArticle,reviewPanel,grade};
 })();

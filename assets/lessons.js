@@ -23,7 +23,7 @@
   let reviewId = null;
   let storageFailed = false;
   try {
-    const raw = JSON.parse(localStorage.getItem(key) || "{}");
+    const raw = JSON.parse(engStore.getItem(key) || "{}");
     if (raw && typeof raw === "object" && !Array.isArray(raw)) database = raw;
   } catch { storageFailed = true; }
   const read = () => {
@@ -32,7 +32,7 @@
     return state;
   };
   const write = () => {
-    try { localStorage.setItem(key, JSON.stringify(database)); storageFailed = false; }
+    try { engStore.setItem(key, JSON.stringify(database)); storageFailed = false; }
     catch { storageFailed = true; }
   };
   const date = () => new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Yakutsk"});
@@ -68,7 +68,7 @@
     body.replaceChildren();
     const state = read();
     const count = sequence.filter(row => state.read[row.id]).length;
-    banner.textContent = `Общий прогресс · ${count}/${sequence.length} урока · ${state.passed ? "Модуль пройден · к повторению: " + remaining(state).length : "Модуль в процессе"}${storageFailed ? " · Не удалось сохранить в браузере" : ""}`;
+    banner.textContent = `${engMode.mode==="solo"?"Мой прогресс":"Общий прогресс"} · ${count}/${sequence.length} урока · ${state.passed ? "Модуль пройден · к повторению: " + remaining(state).length : "Модуль в процессе"}${storageFailed ? " · Не удалось сохранить в браузере" : ""}`;
     const destinations = [...sequence.map((row, i) => [row.id, `${state.read[row.id] ? "✓" : (i+1)+"."} ${row.title}`]), ["guide","Все правила и исключения"], ["test","Итоговый тест"], ["sentence","Составить предложения"], ["review","К повторению ↗"]];
     for (const [id,label] of destinations) {
       const btn = makeButton(label, () => id==="review" ? switchTab("studyReview") : id==="sentence" ? window.engStudy.openPractice(data.id,"indefinite") : go(id), "");
@@ -98,9 +98,10 @@
     ]),el("p","eng-help","Сначала a lamp вводит предмет. Затем the lamp говорит о той же лампе. Сейчас потренируем именно этот переход."));
     body.append(el("p","",row.theory),el("h3","","Примеры с озвучкой"),examples(row.examples));
     const details = el("details");
-    details.append(el("summary","","Исключения и частые ошибки"),pitfalls(row.pitfalls));
-    window.engA1.articleNotes(details,row.id);
-    body.append(details,el("h3","","Применить"),el("p","",row.practice));
+    details.append(el("summary","","Частые ошибки"),pitfalls(row.pitfalls));
+    const nuances=el("details");nuances.append(el("summary","","Нюансы и исключения"));
+    window.engA1.articleNotes(nuances,row.id);
+    body.append(details,nuances,el("h3","","Применить"),el("p","",row.practice));
     if (!state.drafts[row.practiceCheck.id] && state.drafts[row.id]) state.drafts[row.practiceCheck.id] = state.drafts[row.id];
     renderQuestion(body,state,row.practiceCheck,"practice",null);
     const actions = el("div","eng-actions");
@@ -130,6 +131,7 @@
   }
   function renderTest(body,state,readCount) {
     heading(body,"Итоговый тест");
+    if(state.passed)window.engFirstBlockUi?.conversation(body,"articles");
     if (readCount < sequence.length) {
       body.append(el("p","","Сначала отметь все четыре урока пройденными."));
       body.append(makeButton("Открыть следующий урок", () => go(sequence.find(q => !state.read[q.id]).id), "eng-primary"));
@@ -145,7 +147,8 @@
           if (!state.passed) {
             state.passed = date();
             for (const q of data.review) state.cards[q.id] = {due:after(date(),1), level:0};
-            write();
+            write();window.engStudy.articlePass(state.passed);
+            render();body.querySelector(".eng-speaking")?.scrollIntoView({block:"start"});return;
           }
           window.engStudy.articlePass(state.passed);
           switchTab("studyReview");

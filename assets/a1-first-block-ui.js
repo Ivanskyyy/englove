@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const content=globalThis.engFirstBlock;
-  const labels=["Послушать","Разобрать","Потренироваться","Сказать вдвоём"];
+  const labels=["Послушать","Разобрать","Написать","Разговор"];
   const mk=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
   const b=(t,f,primary=false)=>{const n=mk("button",t,primary?"eng-primary":"eng-secondary");n.type="button";n.onclick=f;return n;};
   const actions=(...items)=>{const n=mk("div",undefined,"eng-actions");n.append(...items);return n;};
@@ -110,7 +110,7 @@
     function exact(value){
       const same=q.accept.find(t=>globalThis.engA1Practice.normalize(t)===globalThis.engA1Practice.normalize(value))??q.accept[0];
       const refreshed=api.explain(same,q.why);
-      if(refreshed&&why){refreshed.open=why.open;why.replaceWith(refreshed);why=refreshed;}
+      if(refreshed&&why){why.replaceWith(refreshed);why=refreshed;}
     }
     const run=b("Проверить предложение",()=>{
       if(!input.value.trim())return;
@@ -131,10 +131,123 @@
     },true);
     input.addEventListener("input",()=>msg.replaceChildren());
     if(s[key]===true){input.value=q.accept[0];input.readOnly=true;run.disabled=true;msg.textContent="Задание зачтено. Здесь показан образец.";}
-    box.append(input,actions(run),msg,...(why?[why]:[]),details("Показать образец",words(q.accept[0])));parent.append(box);
+    box.append(globalThis.engExplain.beside(input,why),actions(run),msg,details("Показать образец",words(q.accept[0])));parent.append(box);
   }
-  function role(parent,plan,s,api,onProgress){
-    parent.append(details("Роль А",mk("p",plan.roles[0])),details("Роль Б",mk("p",plan.roles[1])));
+  let preferredMode=engMode.mode;
+  try{const saved=engStore.getItem("englove_speaking_mode");if(engMode.mode==="pair"&&(saved==="solo"||saved==="pair"))preferredMode=saved;}catch{}
+  function fullDialog(area,plan,api){
+    area.append(player(plan.full,plan.turns.map(t=>t.en).join(" "),{speak:api?.speak??(text=>globalThis.speak?.(text))}));
+    const list=mk("ol",undefined,"eng-first-transcript");
+    for(const t of plan.turns){
+      const li=mk("li"),en=mk("span",t.en);
+      en.lang="en";li.append(mk("strong",plan.roles[t.speaker]+": "),en);
+      const why=api?.explain?.(t.en)??globalThis.engExplain?.panel(t.en);
+      if(why)li.append(why);
+      list.append(li);
+    }
+    area.append(details("Текст полного диалога",list));
+  }
+  function solo(parent,plan,api){
+    const area=mk("section",undefined,"eng-speaking-turn");
+    parent.append(area);
+    let own=null,i=0,slow=false;
+    function clear(){
+      if(playing&&area.contains(playing)){playing.pause();playing=null;}
+      area.replaceChildren();
+    }
+    function choose(){
+      clear();own=null;i=0;
+      h(area,"Выбери свою роль","В записи прозвучит только собеседник. Свои реплики говори вслух. Можно пройти любую одну роль.");
+      const row=actions(...["A","B"].map(key=>{
+        const choice=b(plan.roles[key],()=>begin(key));choice.setAttribute("aria-label",plan.roles[key]);
+        const first=plan.turns[0]?.speaker===key;
+        choice.append(mk("small",first?"Начинаешь разговор":"Отвечаешь собеседнику"));
+        return choice;
+      }));
+      row.classList.add("eng-speaking-role-choices");area.append(row);
+    }
+    function focus(){area.querySelector("h3")?.focus({preventScroll:true});}
+    function begin(key){own=key;i=0;draw();focus();}
+    function next(){i++;draw();focus();}
+    function draw(previous=null){
+      clear();
+      const head=(title,text)=>{h(area,title,text);area.querySelector("h3").tabIndex=-1;};
+      if(i>=plan.turns.length){
+        head("Диалог завершён","Сверь свою версию с примером. Не обязательно было ответить слово в слово.");
+        fullDialog(area,plan,api);
+        const other=own==="A"?"B":"A";
+        area.append(actions(b("Сменить роль: "+plan.roles[other],()=>begin(other),true),b("Повторить свою роль",()=>begin(own)),b("К выбору роли",choose)));return;
+      }
+      const t=plan.turns[i];
+      if(t.speaker===own){
+        head("Твоя реплика","Ход "+(i+1)+" из "+plan.turns.length+" · "+plan.roles[own]);
+        const cue=mk("div",undefined,"eng-speaking-cue");cue.append(help(t.cue));
+        const forward=b(i===plan.turns.length-1?"Ответил · свериться":"Ответил · дальше",next,true);
+        area.append(cue,actions(forward,b("К выбору роли",choose)));
+        if(previous){
+          const replay=player(previous.file,previous.en,{speak:api?.speak??(text=>globalThis.speak?.(text))});
+          area.append(details("Ещё раз послушать собеседника",replay));
+        }
+      } else {
+        head("Говорит собеседник","Ход "+(i+1)+" из "+plan.turns.length+" · "+plan.roles[t.speaker]);
+        const record=mk("audio");record.src="assets/a1-audio/"+t.file+".mp3";record.preload="none";record.hidden=true;record.playbackRate=slow ? .8 : 1;
+        const msg=live();
+        const fail=()=>{msg.textContent="Запись не запустилась. Открой текст реплики, чтобы продолжить.";};
+        const move=()=>{i++;draw(t);focus();};
+        const forward=b(i===plan.turns.length-1?"К сверке":"К моей реплике",move,true);forward.hidden=true;
+        const transcript=details("Показать текст реплики",words(t.en));
+        transcript.ontoggle=()=>{if(transcript.open)forward.hidden=false;};
+        const play=b("▶ Послушать собеседника",()=>{
+          if(playing&&playing!==record)playing.pause();
+          if(!record.paused){record.pause();return;}
+          if(record.ended)record.currentTime=0;
+          record.play().catch(fail);
+        },true);
+        record.onplay=()=>{playing=record;play.textContent="Пауза";msg.textContent="Говорит собеседник.";};
+        record.onpause=()=>{play.textContent="▶ Послушать собеседника";};
+        record.onended=move;
+        const speed=b("0,8×",()=>{
+          slow=!slow;record.playbackRate=slow ? .8 : 1;speed.setAttribute("aria-pressed",String(slow));
+        });
+        speed.setAttribute("aria-label","Медленнее");speed.setAttribute("aria-pressed",String(slow));
+        record.onerror=fail;
+        area.append(record,actions(play,speed,forward,b("К выбору роли",choose)),msg,transcript);
+      }
+    }
+    choose();
+  }
+  function conversation(parent,id,api={}){
+    const plan=globalThis.engSpeakingPlans?.[id];if(!plan)return;
+    const frame=mk("section",undefined,"eng-speaking");
+    const header=mk("div",undefined,"eng-speaking-head");
+    h(header,plan.title,"Один диалог, две роли. Микрофон не нужен: приложение не записывает и не оценивает голос.");
+    const menu=actions(),body=mk("div");
+    const soloButton=b("Один",()=>draw("solo"),true),pairButton=b("Вдвоём",()=>draw("pair"));
+    menu.classList.add("nb-speaking-modes");menu.setAttribute("role","group");menu.setAttribute("aria-label","Режим разговора");
+    menu.append(soloButton,pairButton);if(engMode.mode==="solo")menu.hidden=true;
+    frame.append(header,menu,body);parent.append(frame);
+    function draw(mode){
+      preferredMode=mode;try{engStore.setItem("englove_speaking_mode",mode);}catch{}
+      for(const [which,btn] of [["solo",soloButton],["pair",pairButton]]){
+        btn.className=which===mode?"eng-primary":"eng-secondary";
+        btn.setAttribute("aria-pressed",String(which===mode));
+      }
+      if(playing&&body.contains(playing)){playing.pause();playing=null;}
+      body.replaceChildren();
+      if(mode==="pair"){
+        body.append(help("Каждый открывает только свою роль. А начинает. Чередуйте реплики; запись не нужна."));
+        for(const [key,prefix] of [["A","А"],["B","Б"]]){
+          const list=mk("ol",undefined,"eng-first-transcript");
+          for(const [i,t] of plan.turns.entries())if(t.speaker===key)list.append(mk("li","Ход "+(i+1)+": "+t.cue));
+          body.append(details("Роль "+prefix+" · "+plan.roles[key],list));
+        }
+        const compare=b("Сыграли · свериться",()=>{compare.remove();fullDialog(body,plan,api);});body.append(compare);
+      }else solo(body,plan,api);
+    }
+    draw(preferredMode);
+  }
+  function role(parent,plan,s,api,onProgress,id){
+    conversation(parent,id,api);
     const list=mk("div",undefined,"eng-first-checklist");
     plan.check.forEach((text,i)=>{
       const label=mk("label"),input=mk("input");input.type="checkbox";
@@ -142,7 +255,7 @@
       input.onchange=()=>{s["role"+i]=input.checked;api.save();onProgress();};
       label.append(input,mk("span",text));list.append(label);
     });
-    parent.append(list,help("Это самопроверка пары: приложение не записывает и не оценивает ваш голос."));
+    parent.append(help("После разговора отметьте, что получилось без образца."),list);
   }
   const done=(s,prefix,n)=>Array.from({length:n},(_,i)=>s[prefix+i]===true).every(Boolean);
   function stage(d,s){
@@ -163,7 +276,9 @@
       if(s.finished)parent.append(help("✓ Расширенная практика темы зачтена. Сюда можно возвращаться."));
       const bar=mk("div",undefined,"eng-first-stages");
       for(const [i,t] of labels.entries()){
-        const btn=b((i+1)+". "+t,()=>draw(i),i===n);
+        const btn=b("",()=>draw(i),i===n);
+        const num=mk("span",String(i+1).padStart(2,"0"),"nb-stage-number");num.setAttribute("aria-hidden","true");
+        btn.setAttribute("aria-label",(i+1)+". "+t);btn.append(num,mk("span",t));
         if(i===n)btn.setAttribute("aria-current","step");
         btn.disabled=i>available;bar.append(btn);
       }
@@ -181,14 +296,14 @@
           const g=mk("section",undefined,"eng-first-rule");
           g.append(mk("h4",r.title),mk("p",r.text));
           for(const ex of r.examples){
-            g.append(mk("p",ex,"eng-first-example"));
+            const sample=mk("p",ex,"eng-first-example");g.append(sample);
             const en=ex.split(" → ")[0];
             const detail=/[.!?]$/.test(en)?api.explain(en):null;
-            if(detail)g.append(detail);
+            if(detail)sample.append(detail);
           }
           body.append(g);
         });
-        body.append(details("Нюанс и частая ошибка",mk("p",d.note),api.queueButton()));
+        body.append(details("Нюанс",mk("p",d.note),api.queueButton()),details("Частые ошибки",mk("p",d.mistake)));
         if(d.extra)body.append(details(d.extra.title,words(d.extra.text),player(d.extra.file,d.extra.text,api)));
         let next;
         choice(body,d.safe,answers,"rule",false,api,()=>{next.disabled=!answers.rule;bar.children[2].disabled=next.disabled;});
@@ -207,10 +322,10 @@
         const area=mk("textarea");area.maxLength=700;area.rows=3;area.lang="en";
         area.setAttribute("aria-label","Черновик своих фраз");
         const model=api.explain(d.sample);
-        body.append(area,details("Посмотреть пример",words(d.sample)),...(model?[model]:[]),help("Черновик не сохраняется и не проверяется автоматически."));
-        h(body,"Теперь вдвоём","Откройте свои роли по очереди. После диалога отметьте, что получилось без образца.");
+        body.append(area,globalThis.engExplain.beside(details("Посмотреть пример",words(d.sample)),model),help("Черновик не сохраняется и не проверяется автоматически."));
+        h(body,"Теперь разговор");
         let finish;
-        role(body,d,answers,api,()=>{finish.disabled=!done(answers,"role",d.check.length);});
+        role(body,d,answers,api,()=>{finish.disabled=!done(answers,"role",d.check.length);},id);
         finish=b(s.finished?"Подтвердить повторение":"Завершить тему",()=>{
           if(!done(answers,"role",d.check.length))return;
           s.finished=api.today();api.complete();api.save();
@@ -237,12 +352,12 @@
       if(which===0){
         dialogue(parent,"first-final",d,api);let next;
         d.listening.forEach((q,i)=>choice(parent,q,answers,"l"+i,true,api,()=>{next.disabled=!done(answers,"l",d.listening.length);}));
-        next=b("К сценке вдвоём",()=>{s.step=1;api.save();draw(1);parent.scrollIntoView({block:"start"});},true);
+        next=b("К разговору",()=>{s.step=1;api.save();draw(1);parent.scrollIntoView({block:"start"});},true);
         next.disabled=!done(answers,"l",d.listening.length);parent.append(actions(next));
       }else{
-        h(parent,"Сценка без текста","Возьмите новые имена и города. Не подглядывайте в предыдущий диалог.");
+        h(parent,"Сценка без текста","Выберите роль и сыграйте новый диалог. Попробуйте без подсказки из предыдущего аудио.");
         let finish;
-        role(parent,d,answers,api,()=>{finish.disabled=!done(answers,"role",d.check.length);});
+        role(parent,d,answers,api,()=>{finish.disabled=!done(answers,"role",d.check.length);},"first-final");
         finish=b(s.finished?"Итог зачтён":"Отметить итог пройденным",()=>{
           if(!done(answers,"role",d.check.length))return;
           s.finished=api.today();api.complete();api.save();draw(1);
@@ -254,5 +369,5 @@
     }
     draw(s.step===1&&done(answers,"l",d.listening.length)?1:0);
   }
-  globalThis.engFirstBlockUi={lesson,checkpoint};
+  globalThis.engFirstBlockUi={lesson,checkpoint,conversation};
 })();
